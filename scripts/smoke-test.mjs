@@ -1,0 +1,95 @@
+// Kiểm tra nhanh API trên máy (cần đang chạy `npm run dev` với dữ liệu thử vừa nạp lại).
+// Chạy: npm test     (hoặc: node scripts/smoke-test.mjs http://localhost:8788)
+const BASE = process.argv[2] || 'http://localhost:8788';
+let failed = 0;
+const ok = (cond, msg) => { console.log(`${cond ? '  ✓' : '  ✗'} ${msg}`); if (!cond) failed++; };
+
+function client() {
+  const jar = new Map();
+  return async (method, path, body, headers = {}) => {
+    const res = await fetch(BASE + '/api' + path, {
+      method, headers: { 'Content-Type': 'application/json', Cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; '), ...headers },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    for (const c of res.headers.getSetCookie()) { const [kv] = c.split(';'); const i = kv.indexOf('='); jar.set(kv.slice(0, i), kv.slice(i + 1)); }
+    const type = res.headers.get('content-type') || '';
+    return { status: res.status, data: type.includes('json') ? await res.json() : await res.arrayBuffer() };
+  };
+}
+
+const guest = client();
+console.log('Truy cập bằng link');
+ok((await guest('GET', '/p/1/bootstrap')).status === 403, 'Chưa mở link thì không vào được dự án');
+ok((await guest('POST', '/link', { token: 'sai-ma' })).status === 404, 'Link sai bị từ chối');
+const L = await guest('POST', '/link', { token: 'thu-td01-k7Qm2xR9vLpA4tWz' });
+ok(L.status === 200 && L.data.projectId === 1, 'Mở link dự án TD01');
+const B = await guest('GET', '/p/1/bootstrap');
+ok(B.status === 200 && B.data.level === 'member', 'Vào dự án với quyền thành viên');
+ok(B.data.tasks.filter(t => !t.parent_id).length === 17, 'Có 17 việc gốc như Sheet');
+ok(B.data.linkToken === null, 'Thành viên không thấy mã link');
+const T = title => B.data.tasks.find(t => t.title === title).id;
+const LAN = T('Chi tiết lan can ban công'), MEP = T('Kiểm tra va chạm MEP'), MODEL = T('Dựng mô hình Revit kiến trúc');
+ok((await guest('GET', '/p/2/bootstrap')).status === 403, 'Link TD01 không vào được dự án Q7-02');
+
+console.log('Thao tác của thành viên');
+ok((await guest('PATCH', `/p/1/tasks/${LAN}`, { assignee_id: 3, version: 1 })).status === 400, 'Chưa chọn tên thì không thao tác được');
+const actor = { 'X-Actor': '3' };
+const claim = await guest('PATCH', `/p/1/tasks/${LAN}`, { assignee_id: 3, version: 1 }, actor);
+ok(claim.status === 200 && claim.data.assignee_id === 3 && claim.data.version === 2, 'Trần Thị B nhận việc chưa có người nhận');
+ok((await guest('PATCH', `/p/1/tasks/${LAN}`, { assignee_id: 2, version: 1 }, actor)).status === 409, 'Sửa bằng phiên bản cũ bị báo xung đột');
+ok((await guest('PATCH', `/p/1/tasks/${LAN}`, { assignee_id: 999, version: 2 }, actor)).status === 400, 'Không chuyển việc cho người ngoài dự án');
+const tr = await guest('PATCH', `/p/1/tasks/${LAN}`, { assignee_id: 2, version: 2 }, actor);
+ok(tr.status === 200 && tr.data.assignee_id === 2, 'Chuyển việc cho Nguyễn Văn A');
+const ev = await guest('GET', `/p/1/tasks/${LAN}/events`);
+ok(ev.data.some(e => e.field === 'assignee_id' && e.old_value === 'Trần Thị B' && e.new_value === 'Nguyễn Văn A' && e.actor_name === 'Trần Thị B'), 'Lịch sử ghi người cũ, người mới, người thao tác');
+const cats = B.data.categories;
+const done = cats.find(c => c.kind === 'status' && c.meaning === 'done').id;
+const rvDone = cats.find(c => c.kind === 'review' && c.meaning === 'done').id;
+const fin = await guest('PATCH', `/p/1/tasks/${LAN}`, { status_id: done, version: tr.data.version }, actor);
+ok(fin.status === 200 && fin.data.review_id === null, 'Báo hoàn thành đưa việc về chờ duyệt');
+ok((await guest('PATCH', `/p/1/tasks/${LAN}`, { review_id: rvDone, version: fin.data.version }, actor)).status === 403, 'Thành viên không tự duyệt được');
+const arch = await guest('PATCH', `/p/1/tasks/${MEP}`, { archived: true, version: 1 }, actor);
+ok(arch.status === 200 && arch.data.archived_at, 'Thành viên lưu trữ được việc');
+ok((await guest('PATCH', `/p/1/tasks/${MEP}`, { archived: false, version: 2 }, actor)).status === 403, 'Thành viên không khôi phục được');
+const sub = await guest('POST', '/p/1/tasks', { title: 'Việc con thử', parent_id: MODEL, assignee_id: 2 }, actor);
+ok(sub.status === 201 && sub.data.parent_id === MODEL, 'Thêm việc con');
+ok((await guest('POST', '/p/1/tasks', { title: 'Cháu', parent_id: sub.data.id }, actor)).status === 400, 'Không cho việc con nhiều cấp');
+const it = await guest('POST', '/p/1/intakes', { kind: 'yeu_cau_kh', content: 'Khách nhờ đổi màu sơn', sender: 'Anh Minh' }, actor);
+ok(it.status === 201, 'Thêm mục tiếp nhận');
+const fromIt = await guest('POST', '/p/1/tasks', { title: 'Đổi màu sơn', intake_id: it.data.id }, actor);
+ok(fromIt.status === 201 && fromIt.data.intake_id === it.data.id, 'Tạo việc từ mục tiếp nhận');
+ok((await guest('POST', '/p/1/docs', { kind: 'info', content: 'x' }, actor)).status === 403, 'Thành viên không sửa được Thông tin dự án');
+ok((await guest('POST', '/p/1/link/rotate', {})).status === 403, 'Thành viên không đổi được link');
+ok((await guest('POST', '/feedback', { content: 'Góp ý thử', created_by: 'Trần Thị B' })).status === 201, 'Gửi góp ý');
+
+console.log('Người quản lý và chủ web');
+const mgr = client();
+ok((await mgr('POST', '/auth/login', { username: 'quanly-b', password: 'sai' })).status === 401, 'Sai mật khẩu bị từ chối');
+ok((await mgr('POST', '/auth/login', { username: 'quanly-b', password: 'quanly-thu-123' })).status === 200, 'Người quản lý Q7-02 đăng nhập');
+const me = await mgr('GET', '/me');
+ok(me.data.projects.find(p => p.id === 2)?.level === 'manager' && me.data.projects.find(p => p.id === 1)?.level === 'member', 'Quản lý Q7-02, chỉ là thành viên ở TD01');
+ok((await mgr('PATCH', `/p/1/tasks/${LAN}`, { review_id: rvDone, version: fin.data.version })).status === 403, 'Quản lý Q7-02 không duyệt được việc TD01');
+ok((await mgr('GET', '/admin/overview')).status === 403, 'Người quản lý không vào được trang chủ web');
+
+const owner = client();
+ok((await owner('POST', '/auth/login', { username: 'chuweb', password: 'chuweb-thu-123' })).status === 200, 'Chủ web đăng nhập');
+const ap = await owner('PATCH', `/p/1/tasks/${LAN}`, { review_id: rvDone, version: fin.data.version });
+ok(ap.status === 200 && ap.data.review_id === rvDone, 'Chủ web (quản lý TD01) duyệt hoàn thành');
+const B2 = await owner('GET', '/p/1/bootstrap');
+ok(B2.data.linkToken === 'thu-td01-k7Qm2xR9vLpA4tWz' && B2.data.tasks.some(t => t.id === 17), 'Quản lý thấy mã link và việc đã lưu trữ');
+const rot = await owner('POST', '/p/1/link/rotate', {});
+ok(rot.status === 200 && rot.data.token !== 'thu-td01-k7Qm2xR9vLpA4tWz', 'Đổi link dự án');
+ok((await guest('GET', '/p/1/bootstrap')).status === 403, 'Link cũ và cookie cũ hết hiệu lực ngay');
+ok((await guest('POST', '/link', { token: rot.data.token })).status === 200, 'Link mới dùng được');
+const np = await owner('POST', '/admin/projects', { code: 'THU', name: 'Dự án thử nhập' });
+ok(np.status === 201, 'Chủ web tạo dự án mới');
+const csv = '﻿BẢNG QUẢN LÝ TIẾN ĐỘ CÔNG VIỆC DỰ ÁN\nTheo dõi\nTên công việc,Người phụ trách,Mức ưu tiên,Trạng thái,Trạng thái người kiểm,Ngày bắt đầu,Hạn hoàn thành,Cảnh báo,Lưu ý\n1,Trần Đạt Duy,Cao,Hoàn thành,Hoàn thành,2026-11-01,2026-11-04,Đã hoàn thành,\n88,,Gấp,,,06/11/2026,27/11/2026,,"Ghi chú, có dấu phẩy"\n';
+const im1 = await owner('POST', `/admin/projects/${np.data.id}/import`, { csv, source: 'sheet-thu' });
+ok(im1.status === 200 && im1.data.created === 2 && im1.data.warnings.some(w => w.includes('Gấp')), 'Nhập CSV: tạo 2 việc, cảnh báo giá trị ngoài Danh mục');
+const im2 = await owner('POST', `/admin/projects/${np.data.id}/import`, { csv, source: 'sheet-thu' });
+ok(im2.data.created === 0 && im2.data.updated === 2, 'Nhập lại không tạo bản ghi trùng');
+const ex = await owner('GET', '/admin/export');
+ok(ex.status === 200 && ex.data.byteLength > 1000, 'Xuất toàn bộ dữ liệu (ZIP)');
+
+console.log(failed ? `\n${failed} kiểm tra không đạt` : '\nTất cả kiểm tra đều đạt');
+process.exit(failed ? 1 : 0);

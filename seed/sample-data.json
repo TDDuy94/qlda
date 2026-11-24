@@ -1,0 +1,65 @@
+{
+  "_ghi_chu": "Dữ liệu thử lấy từ Google Sheets QUẢN LÝ DỰ ÁN (đọc ngày 25/11/2026). Người, mức ưu tiên, trạng thái, ngày giữ nguyên theo Sheet; tên việc được đặt lại cho dễ đọc, tên gốc lưu trong sheet_title. Chỉ dùng để chạy thử.",
+  "people": ["Trần Đạt Duy", "Nguyễn Văn A", "Trần Thị B", "Lê Hoàng C", "Phạm Minh D", "Phạm Minh E"],
+  "projects": [
+    {
+      "code": "TD01", "name": "Nhà phố Thảo Điền (dữ liệu thử)", "token": "thu-td01-k7Qm2xR9vLpA4tWz",
+      "members": ["Trần Đạt Duy", "Nguyễn Văn A", "Trần Thị B", "Lê Hoàng C", "Phạm Minh D", "Phạm Minh E"],
+      "managers": ["Trần Đạt Duy"],
+      "docs": [
+        { "kind": "info", "content": "Chủ đầu tư: Anh Minh, Chị Lan", "url": "" },
+        { "kind": "info", "content": "Thư mục hồ sơ dự án", "url": "https://drive.google.com/" },
+        { "kind": "convention", "content": "Đặt tên file: TD01_[Bộ môn]_[Tầng]_[Phiên bản].rvt", "url": "" }
+      ],
+      "intakes": [
+        { "key": "i1", "kind": "yeu_cau_kh", "content": "Anh muốn đổi cửa sổ phòng ngủ tầng 2 sang cửa lùa nhôm Xingfa, kính hộp. Em xem giúp anh có ảnh hưởng mặt đứng không nhé.", "zalo_group": "TD01 - CĐT & Thiết kế", "sender": "Anh Minh (CĐT)", "occurred_at": "2026-11-24T13:15:00Z", "status": "new", "created_by": "Trần Đạt Duy" },
+        { "key": "i2", "kind": "phan_hoi_kh", "content": "OK phương án mặt bằng tầng 2, giữ phòng làm việc như bản 3.", "zalo_group": "TD01 - CĐT & Thiết kế", "sender": "Anh Minh (CĐT)", "occurred_at": "2026-11-10T14:02:00Z", "status": "task", "created_by": "Lê Hoàng C" },
+        { "key": "i3", "kind": "noi_bo", "content": "Lưu ý: cao độ sàn WC tầng 2 phải hạ 5cm so với sàn phòng ngủ để chống thấm, đang lệch trên bản vẽ.", "zalo_group": "TD01 - Nội bộ", "sender": "Phạm Minh D", "occurred_at": "2026-11-03T03:30:00Z", "status": "task", "created_by": "Phạm Minh D" }
+      ],
+      "tasks": [
+        { "row": 4,  "sheet_title": "1",   "title": "Khảo sát hiện trạng", "a": "Trần Đạt Duy", "pr": "Cao", "st": "Hoàn thành", "rv": "Hoàn thành", "s": "2026-11-01", "due": "2026-11-04" },
+        { "row": 5,  "sheet_title": "2",   "title": "Lập bản vẽ hiện trạng", "a": "Trần Đạt Duy", "pr": "Ưu tiên trước", "st": "Hoàn thành", "rv": "Hoàn thành", "s": "2026-11-02", "due": "2026-11-05" },
+        { "row": 6,  "sheet_title": "3",   "title": "Mặt bằng bố trí nội thất tầng 1", "a": "Lê Hoàng C", "pr": "Ưu tiên trước", "st": "Hoàn thành", "rv": "Cần cập nhật tiếp", "s": "2026-11-04", "due": "2026-11-13", "review_note": "Bổ sung bố trí tủ bếp theo ý kiến CĐT ngày 20/11" },
+        { "row": 7,  "sheet_title": "4",   "title": "Dựng mô hình Revit kiến trúc", "a": "Nguyễn Văn A", "pr": "Cao", "st": "Đang thực hiện", "rv": "", "s": "2026-11-03", "due": "2026-11-07", "blocker": "Chờ file DWG hiện trạng bản cuối",
+          "children": [
+            { "title": "Tường, cột tầng 1", "a": "Nguyễn Văn A", "pr": "Cao", "st": "Hoàn thành", "rv": "Hoàn thành", "s": "2026-11-03", "due": "2026-11-05" },
+            { "title": "Tường, cột tầng 2", "a": "Nguyễn Văn A", "pr": "Cao", "st": "Hoàn thành", "rv": "", "s": "2026-11-04", "due": "2026-11-06" },
+            { "title": "Cửa đi, cửa sổ", "a": "Nguyễn Văn A", "pr": "Trung bình", "st": "Đang thực hiện", "rv": "", "s": "2026-11-06", "due": "2026-11-07" }
+          ] },
+        { "row": 8,  "sheet_title": "5",   "title": "Bản vẽ mặt đứng chính", "a": "Nguyễn Văn A", "pr": "Trung bình", "st": "Đang thực hiện", "rv": "", "s": "2026-11-06", "due": "2026-11-12" },
+        { "row": 9,  "sheet_title": "6",   "title": "Bố trí kết cấu móng", "a": "Trần Thị B", "pr": "Cao", "st": "Đang thực hiện", "rv": "", "s": "2026-11-07", "due": "2026-11-15" },
+        { "row": 10, "sheet_title": "7",   "title": "Phương án mặt bằng tầng 2", "a": "Lê Hoàng C", "pr": "Ưu tiên trước", "st": "Hoàn thành", "rv": "Hoàn thành", "s": "2026-11-01", "due": "2026-11-13", "intake": "i2" },
+        { "row": 11, "sheet_title": "8",   "title": "Thống kê khối lượng thép", "a": "Trần Thị B", "pr": "Trung bình", "st": "Đang thực hiện", "rv": "", "s": "2026-11-05", "due": "2026-11-10" },
+        { "row": 12, "sheet_title": "9",   "title": "Bản vẽ điện chiếu sáng", "a": "Phạm Minh D", "pr": "Cao", "st": "Đang thực hiện", "rv": "", "s": "2026-11-12", "due": "2026-11-18" },
+        { "row": 13, "sheet_title": "10",  "title": "Bản vẽ cấp thoát nước", "a": "Phạm Minh D", "pr": "Cao", "st": "Đang thực hiện", "rv": "", "s": "2026-11-14", "due": "2026-11-20" },
+        { "row": 14, "sheet_title": "11",  "title": "Chi tiết cầu thang", "a": "Trần Thị B", "pr": "Cao", "st": "Tạm dừng", "rv": "", "s": "2026-11-03", "due": "2026-11-05", "blocker": "CĐT chưa chốt vật liệu tay vịn" },
+        { "row": 15, "sheet_title": "22",  "title": "Phối cảnh 3D mặt tiền", "a": "Phạm Minh E", "pr": "Thấp", "st": "Đang thực hiện", "rv": "", "s": "2026-11-20", "due": "2026-11-25" },
+        { "row": 16, "sheet_title": "25",  "title": "Hồ sơ xin phép xây dựng", "a": "Trần Đạt Duy", "pr": "Thấp", "st": "Tạm dừng", "rv": "", "s": "2026-11-01", "due": "2026-11-05" },
+        { "row": 17, "sheet_title": "88",  "title": "Chi tiết lan can ban công", "a": "", "pr": "Trung bình", "st": "", "rv": "", "s": "2026-11-06", "due": "2026-11-27" },
+        { "row": 18, "sheet_title": "88",  "title": "Điều chỉnh cao độ sàn WC tầng 2", "a": "", "pr": "Cao", "st": "", "rv": "", "s": "2026-11-03", "due": "2026-11-08", "intake": "i3" },
+        { "row": 19, "sheet_title": "15",  "title": "Ghi chú vật liệu hoàn thiện", "a": "Trần Thị B", "pr": "Thấp", "st": "", "rv": "", "s": "2026-10-30", "due": "2026-11-05" },
+        { "row": 20, "sheet_title": "256", "title": "Kiểm tra va chạm MEP", "a": "Phạm Minh D", "pr": "", "st": "", "rv": "", "s": "2026-11-06", "due": "2026-11-06" }
+      ]
+    },
+    {
+      "code": "Q7-02", "name": "Văn phòng Quận 7 (dữ liệu thử)", "token": "thu-q702-Hn3cVb8RtZpq2Lsw",
+      "members": ["Trần Đạt Duy", "Trần Thị B", "Phạm Minh D"],
+      "managers": ["Trần Thị B"],
+      "docs": [{ "kind": "info", "content": "Văn phòng 450 m², tầng 8", "url": "" }],
+      "intakes": [],
+      "tasks": [
+        { "title": "Mặt bằng bố trí chỗ ngồi", "a": "Trần Thị B", "pr": "Cao", "st": "Đang thực hiện", "rv": "", "s": "2026-11-18", "due": "2026-11-28" },
+        { "title": "Trần thạch cao khu lễ tân", "a": "Phạm Minh D", "pr": "Trung bình", "st": "Hoàn thành", "rv": "", "s": "2026-11-15", "due": "2026-11-24" },
+        { "title": "Báo giá sơ bộ nội thất", "a": "", "pr": "Thấp", "st": "", "rv": "", "s": "2026-11-22", "due": "2026-12-02" }
+      ]
+    }
+  ],
+  "accounts": [
+    { "person": "Trần Đạt Duy", "username": "chuweb", "password": "chuweb-thu-123", "is_owner": 1 },
+    { "person": "Trần Thị B", "username": "quanly-b", "password": "quanly-thu-123", "is_owner": 0 }
+  ],
+  "feedback": [
+    { "kind": "de_xuat", "content": "Cho phép sắp xếp danh sách công việc theo hạn hoàn thành.", "created_by": "Phạm Minh D", "status": "Đang xem xét" },
+    { "kind": "loi", "content": "Trên điện thoại, chữ trong ô Vướng mắc bị cắt khi dài.", "created_by": "Trần Thị B", "status": "Mới" }
+  ]
+}

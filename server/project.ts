@@ -1,0 +1,315 @@
+// API trong phạm vi một dự án: /api/p/:pid/...
+import { Hono } from 'hono';
+import { type Env, type C, type Level, fail, levelFor, isMgr, actorFor } from './context';
+import { randomToken } from './auth';
+import { INTAKE_KINDS } from '../shared/defaults';
+
+export const project = new Hono<Env>();
+
+type Cat = { id: number; kind: string; value: string; meaning: string };
+type TaskRow = Record<string, any> & { id: number; project_id: number; version: number };
+
+async function need(c: C, min: 'member' | 'manager'): Promise<{ pid: number; level: Level }> {
+  const pid = Number(c.req.param('pid'));
+  if (!Number.isInteger(pid) || pid <= 0) fail(404, 'Không tìm thấy dự án');
+  const level = await levelFor(c, pid);
+  if (!level) fail(403, 'Bạn chưa có quyền vào dự án này. Hãy mở lại link dự án.');
+  if (min === 'manager' && !isMgr(level)) fail(403, 'Chỉ người quản lý dự án làm được thao tác này');
+  return { pid, level: level! };
+}
+
+const str = (v: unknown, max = 2000) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+const dateOrNull = (v: unknown) => {
+  if (v === null || v === '' || v === undefined) return null;
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) fail(400, 'Ngày không hợp lệ');
+  return v as string;
+};
+
+async function categories(c: C, pid: number) {
+  const r = await c.env.DB.prepare('SELECT id, kind, value, meaning FROM categories WHERE project_id = ? ORDER BY kind, sort, id').bind(pid).all<Cat>();
+  return r.results;
+}
+async function memberIds(c: C, pid: number) {
+  const r = await c.env.DB.prepare('SELECT person_id FROM project_members WHERE project_id = ? AND active = 1').bind(pid).all<{ person_id: number }>();
+  return new Set(r.results.map(x => x.person_id));
+}
+
+const TASK_SELECT = `SELECT t.*, (SELECT max(at) FROM task_events e WHERE e.task_id = t.id AND e.field = 'assignee_id') AS assigned_at FROM tasks t`;
+
+// ---------- Tải toàn bộ dữ liệu của dự án ----------
+project.get('/:pid/bootstrap', async c => {
+  const { pid, level } = await need(c, 'member');
+  const db = c.env.DB;
+  const mgr = isMgr(level);
+  const [proj, members, cats, tasks, intakes, docs, link] = await Promise.all([
+    db.prepare('SELECT id, code, name, description, status FROM projects WHERE id = ?').bind(pid).first(),
+    db.prepare(`SELECT p.id, p.name, m.role, m.active FROM project_members m JOIN people p ON p.id = m.person_id WHERE m.project_id = ? ORDER BY m.active DESC, p.name`).bind(pid).all(),
+    categories(c, pid),
+    db.prepare(`${TASK_SELECT} WHERE t.project_id = ? ${mgr ? '' : 'AND t.archived_at IS NULL'} ORDER BY t.id`).bind(pid).all(),
+    db.prepare('SELECT * FROM intakes WHERE project_id = ? ORDER BY coalesce(occurred_at, created_at) DESC').bind(pid).all(),
+    db.prepare('SELECT * FROM project_docs WHERE project_id = ? ORDER BY kind, sort, id').bind(pid).all(),
+    mgr ? db.prepare('SELECT token FROM access_links WHERE project_id = ? AND member_id IS NULL AND revoked_at IS NULL ORDER BY id DESC').bind(pid).first<{ token: string }>() : null,
+  ]);
+  const acc = c.get('account');
+  const accIsMember = acc ? members.results.some((m: any) => m.id === acc.person_id && m.active) : false;
+  return c.json({
+    project: proj, level,
+    // Người có tài khoản thao tác bằng tên của tài khoản, không cần chọn tên.
+    me: acc && (level !== 'member' || accIsMember) ? { personId: acc.person_id, name: acc.name, username: acc.username } : null,
+    members: members.results, categories: cats,
+    tasks: tasks.results.map((t: any) => ({ ...t, links: JSON.parse(t.links || '[]') })),
+    intakes: intakes.results, docs: docs.results,
+    linkToken: link?.token ?? null,
+  });
+});
+
+// ---------- Công việc ----------
+async function loadTask(c: C, pid: number, tid: number) {
+  const t = await c.env.DB.prepare(`${TASK_SELECT} WHERE t.id = ? AND t.project_id = ?`).bind(tid, pid).first<TaskRow>();
+  if (!t) fail(404, 'Không tìm thấy công việc');
+  return t!;
+}
+
+function checkCat(cats: Cat[], id: unknown, kind: string): number | null {
+  if (id === null || id === undefined || id === '') return null;
+  const cat = cats.find(x => x.id === Number(id) && x.kind === kind);
+  if (!cat) fail(400, 'Giá trị danh mục không hợp lệ');
+  return cat!.id;
+}
+
+project.post('/:pid/tasks', async c => {
+  const { pid, level } = await need(c, 'member');
+  const actor = await actorFor(c, pid, level);
+  const b = await c.req.json<Record<string, any>>();
+  const title = str(b.title, 300);
+  if (!title) fail(400, 'Nhập tên công việc');
+  const cats = await categories(c, pid);
+  const members = await memberIds(c, pid);
+  const assignee = b.assignee_id ? Number(b.assignee_id) : null;
+  if (assignee && !members.has(assignee)) fail(400, 'Người phụ trách không thuộc dự án');
+  let parent: number | null = null;
+  if (b.parent_id) {
+    const p = await loadTask(c, pid, Number(b.parent_id));
+    if (p.parent_id) fail(400, 'Bản đầu chỉ hỗ trợ việc con một cấp');
+    parent = p.id;
+  }
+  let intake: number | null = null;
+  if (b.intake_id) {
+    const it = await c.env.DB.prepare('SELECT id FROM intakes WHERE id = ? AND project_id = ?').bind(Number(b.intake_id), pid).first<{ id: number }>();
+    if (!it) fail(400, 'Mục tiếp nhận không thuộc dự án');
+    intake = it!.id;
+  }
+  const doing = cats.find(x => x.kind === 'status' && x.meaning === 'doing');
+  const status = b.status_id !== undefined ? checkCat(cats, b.status_id, 'status') : assignee ? doing?.id ?? null : null;
+  const links = Array.isArray(b.links) ? b.links.map((x: unknown) => str(x, 500)).filter(Boolean) : [];
+  const res = await c.env.DB.prepare(
+    `INSERT INTO tasks (project_id, parent_id, title, description, assignee_id, priority_id, status_id, start_date, due_date, note, blocker, links, intake_id, created_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`
+  ).bind(pid, parent, title, str(b.description, 5000), assignee, checkCat(cats, b.priority_id, 'priority'), status,
+    dateOrNull(b.start_date) ?? new Date().toISOString().slice(0, 10), dateOrNull(b.due_date), str(b.note), str(b.blocker), JSON.stringify(links), intake, actor.name)
+    .first<{ id: number }>();
+  const id = res!.id;
+  const stmts = [c.env.DB.prepare(`INSERT INTO task_events (task_id, field, old_value, new_value, actor_name, actor_kind) VALUES (?, 'created', NULL, ?, ?, ?)`).bind(id, title, actor.name, actor.kind)];
+  if (assignee) stmts.push(c.env.DB.prepare(`INSERT INTO task_events (task_id, field, old_value, new_value, actor_name, actor_kind) VALUES (?, 'assignee_id', NULL, ?, ?, ?)`).bind(id, await personName(c, assignee), actor.name, actor.kind));
+  if (intake) stmts.push(c.env.DB.prepare(`UPDATE intakes SET status = 'task' WHERE id = ?`).bind(intake));
+  await c.env.DB.batch(stmts);
+  return c.json(await loadTaskOut(c, pid, id), 201);
+});
+
+async function personName(c: C, id: number | null) {
+  if (!id) return null;
+  return (await c.env.DB.prepare('SELECT name FROM people WHERE id = ?').bind(id).first<{ name: string }>())?.name ?? String(id);
+}
+async function loadTaskOut(c: C, pid: number, id: number) {
+  const t = await loadTask(c, pid, id);
+  return { ...t, links: JSON.parse(t.links || '[]') };
+}
+
+const FIELD_LABEL: Record<string, string> = {
+  title: 'Tên công việc', description: 'Mô tả', assignee_id: 'Người phụ trách', priority_id: 'Mức ưu tiên', status_id: 'Trạng thái',
+  review_id: 'Trạng thái người kiểm', review_note: 'Ghi chú người kiểm', start_date: 'Ngày bắt đầu', due_date: 'Hạn hoàn thành',
+  note: 'Lưu ý', blocker: 'Vướng mắc', links: 'Tài liệu liên quan', archived: 'Lưu trữ',
+};
+
+project.patch('/:pid/tasks/:tid', async c => {
+  const { pid, level } = await need(c, 'member');
+  const actor = await actorFor(c, pid, level);
+  const mgr = isMgr(level);
+  const t = await loadTask(c, pid, Number(c.req.param('tid')));
+  const b = await c.req.json<Record<string, any>>();
+  if (Number(b.version) !== t.version) {
+    fail(409, 'Công việc vừa được người khác cập nhật. Dữ liệu mới đã được tải lại, hãy kiểm tra rồi thao tác lại.', { task: { ...t, links: JSON.parse(t.links || '[]') } });
+  }
+  const cats = await categories(c, pid);
+  const catName = (id: number | null) => (id ? cats.find(x => x.id === id)?.value ?? null : null);
+  const next: Record<string, any> = {};
+
+  if ('title' in b) { next.title = str(b.title, 300); if (!next.title) fail(400, 'Tên công việc không được để trống'); }
+  for (const f of ['description', 'note', 'blocker'] as const) if (f in b) next[f] = str(b[f], 5000);
+  for (const f of ['start_date', 'due_date'] as const) if (f in b) next[f] = dateOrNull(b[f]);
+  if ('links' in b) next.links = JSON.stringify(Array.isArray(b.links) ? b.links.map((x: unknown) => str(x, 500)).filter(Boolean) : []);
+  if ('assignee_id' in b) {
+    const a = b.assignee_id ? Number(b.assignee_id) : null;
+    if (a && !(await memberIds(c, pid)).has(a)) fail(400, 'Chỉ chuyển việc cho thành viên trong cùng dự án');
+    next.assignee_id = a;
+  }
+  if ('priority_id' in b) next.priority_id = checkCat(cats, b.priority_id, 'priority');
+  if ('status_id' in b) next.status_id = checkCat(cats, b.status_id, 'status');
+  if ('review_id' in b) {
+    const r = checkCat(cats, b.review_id, 'review');
+    if (!mgr && r !== null) fail(403, 'Chỉ người quản lý dự án được duyệt công việc');
+    next.review_id = r;
+  }
+  if ('review_note' in b) { if (!mgr) fail(403, 'Chỉ người quản lý dự án được ghi chú duyệt'); next.review_note = str(b.review_note, 1000); }
+  if ('archived' in b) {
+    if (b.archived) next.archived_at = t.archived_at ?? new Date().toISOString();
+    else { if (!mgr) fail(403, 'Chỉ người quản lý dự án được khôi phục việc đã lưu trữ'); next.archived_at = null; }
+  }
+  // Báo hoàn thành (hoặc báo lại sau khi bị trả về) luôn đưa việc về trạng thái chờ duyệt.
+  const doneId = cats.find(x => x.kind === 'status' && x.meaning === 'done')?.id;
+  if (next.status_id === doneId && !('review_id' in b)) next.review_id = null;
+  if ('status_id' in next && next.status_id !== doneId && !('review_id' in b)) next.review_id = null;
+
+  const changed = Object.keys(next).filter(k => (k === 'archived_at' ? (t.archived_at ?? null) !== next.archived_at : (t[k] ?? null) !== next[k]));
+  if (!changed.length) return c.json(await loadTaskOut(c, pid, t.id));
+
+  const display = async (k: string, v: any) => {
+    if (k === 'assignee_id') return personName(c, v);
+    if (['priority_id', 'status_id', 'review_id'].includes(k)) return catName(v);
+    if (k === 'archived_at') return v ? 'Đã lưu trữ' : 'Đang dùng';
+    if (k === 'links') return JSON.parse(v).join('\n');
+    return v;
+  };
+  const sets = changed.map(k => `${k} = ?`).join(', ');
+  const ts = new Date().toISOString();
+  const stmts = [
+    c.env.DB.prepare(`UPDATE tasks SET ${sets}, version = version + 1, updated_at = ? WHERE id = ? AND version = ?`)
+      .bind(...changed.map(k => next[k]), ts, t.id, t.version),
+  ];
+  // Chỉ ghi lịch sử nếu chính lệnh UPDATE ở trên thành công (chống ghi đè khi hai người sửa cùng lúc).
+  for (const k of changed) {
+    stmts.push(c.env.DB.prepare(`INSERT INTO task_events (task_id, field, old_value, new_value, actor_name, actor_kind)
+      SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM tasks WHERE id = ? AND version = ? AND updated_at = ?)`)
+      .bind(t.id, k, await display(k, t[k]), await display(k, next[k]), actor.name, actor.kind, t.id, t.version + 1, ts));
+  }
+  const [upd] = await c.env.DB.batch(stmts);
+  if (!upd.meta.changes) {
+    fail(409, 'Công việc vừa được người khác cập nhật. Dữ liệu mới đã được tải lại, hãy kiểm tra rồi thao tác lại.', { task: await loadTaskOut(c, pid, t.id) });
+  }
+  return c.json(await loadTaskOut(c, pid, t.id));
+});
+
+project.get('/:pid/tasks/:tid/events', async c => {
+  const { pid } = await need(c, 'member');
+  const t = await loadTask(c, pid, Number(c.req.param('tid')));
+  const r = await c.env.DB.prepare('SELECT field, old_value, new_value, actor_name, actor_kind, at FROM task_events WHERE task_id = ? ORDER BY id DESC').bind(t.id).all();
+  return c.json(r.results.map((e: any) => ({ ...e, label: FIELD_LABEL[e.field] ?? e.field })));
+});
+
+// ---------- Tiếp nhận ----------
+project.post('/:pid/intakes', async c => {
+  const { pid, level } = await need(c, 'member');
+  const actor = await actorFor(c, pid, level);
+  const b = await c.req.json<Record<string, any>>();
+  const content = str(b.content, 10000);
+  if (!content) fail(400, 'Dán nội dung cần xử lý');
+  if (!(b.kind in INTAKE_KINDS)) fail(400, 'Chọn loại nội dung');
+  const occurred = typeof b.occurred_at === 'string' && b.occurred_at ? new Date(b.occurred_at).toISOString() : null;
+  const r = await c.env.DB.prepare(
+    `INSERT INTO intakes (project_id, kind, content, source, zalo_group, sender, occurred_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`
+  ).bind(pid, b.kind, content, str(b.source, 100) || 'zalo', str(b.zalo_group, 200), str(b.sender, 200), occurred, actor.name).first();
+  return c.json(r, 201);
+});
+
+project.patch('/:pid/intakes/:iid', async c => {
+  const { pid, level } = await need(c, 'member');
+  await actorFor(c, pid, level);
+  const b = await c.req.json<Record<string, any>>();
+  if (!['new', 'task', 'ack'].includes(b.status)) fail(400, 'Trạng thái không hợp lệ');
+  const r = await c.env.DB.prepare('UPDATE intakes SET status = ? WHERE id = ? AND project_id = ? RETURNING *').bind(b.status, Number(c.req.param('iid')), pid).first();
+  if (!r) fail(404, 'Không tìm thấy mục tiếp nhận');
+  return c.json(r);
+});
+
+// ---------- Thông tin & quy ước (người quản lý) ----------
+project.post('/:pid/docs', async c => {
+  const { pid } = await need(c, 'manager');
+  const b = await c.req.json<Record<string, any>>();
+  if (!['info', 'convention'].includes(b.kind)) fail(400, 'Loại không hợp lệ');
+  const content = str(b.content, 5000);
+  if (!content) fail(400, 'Nhập nội dung');
+  const r = await c.env.DB.prepare(`INSERT INTO project_docs (project_id, kind, content, url, sort) VALUES (?, ?, ?, ?, (SELECT coalesce(max(sort), 0) + 1 FROM project_docs WHERE project_id = ?)) RETURNING *`)
+    .bind(pid, b.kind, content, str(b.url, 500), pid).first();
+  return c.json(r, 201);
+});
+project.patch('/:pid/docs/:did', async c => {
+  const { pid } = await need(c, 'manager');
+  const b = await c.req.json<Record<string, any>>();
+  const content = str(b.content, 5000);
+  if (!content) fail(400, 'Nhập nội dung');
+  const r = await c.env.DB.prepare('UPDATE project_docs SET content = ?, url = ? WHERE id = ? AND project_id = ? RETURNING *').bind(content, str(b.url, 500), Number(c.req.param('did')), pid).first();
+  if (!r) fail(404, 'Không tìm thấy mục');
+  return c.json(r);
+});
+project.delete('/:pid/docs/:did', async c => {
+  const { pid } = await need(c, 'manager');
+  await c.env.DB.prepare('DELETE FROM project_docs WHERE id = ? AND project_id = ?').bind(Number(c.req.param('did')), pid).run();
+  return c.json({ ok: true });
+});
+
+// ---------- Thành viên (người quản lý) ----------
+project.post('/:pid/members', async c => {
+  const { pid } = await need(c, 'manager');
+  const b = await c.req.json<Record<string, any>>();
+  const name = str(b.name, 100).replace(/\s+/g, ' ');
+  if (!name) fail(400, 'Nhập tên thành viên');
+  await c.env.DB.prepare('INSERT OR IGNORE INTO people (name) VALUES (?)').bind(name).run();
+  const p = await c.env.DB.prepare('SELECT id FROM people WHERE name = ?').bind(name).first<{ id: number }>();
+  await c.env.DB.prepare(`INSERT INTO project_members (project_id, person_id, role, active) VALUES (?, ?, 'member', 1)
+    ON CONFLICT (project_id, person_id) DO UPDATE SET active = 1`).bind(pid, p!.id).run();
+  return c.json({ id: p!.id, name }, 201);
+});
+project.patch('/:pid/members/:mid', async c => {
+  const { pid, level } = await need(c, 'manager');
+  const b = await c.req.json<Record<string, any>>();
+  const mid = Number(c.req.param('mid'));
+  const m = await c.env.DB.prepare('SELECT role FROM project_members WHERE project_id = ? AND person_id = ?').bind(pid, mid).first<{ role: string }>();
+  if (!m) fail(404, 'Không tìm thấy thành viên');
+  if (m!.role === 'manager' && level !== 'owner') fail(403, 'Chỉ chủ web thay đổi được người quản lý');
+  await c.env.DB.prepare('UPDATE project_members SET active = ? WHERE project_id = ? AND person_id = ?').bind(b.active ? 1 : 0, pid, mid).run();
+  return c.json({ ok: true });
+});
+
+// ---------- Danh mục (người quản lý) ----------
+project.post('/:pid/categories', async c => {
+  const { pid } = await need(c, 'manager');
+  const b = await c.req.json<Record<string, any>>();
+  const value = str(b.value, 100);
+  if (!value || !['status', 'priority', 'review'].includes(b.kind)) fail(400, 'Thiếu loại hoặc giá trị');
+  const meanings: Record<string, string[]> = { status: ['doing', 'done', 'paused'], review: ['done', 'rework'] };
+  let meaning = str(b.meaning, 20);
+  if (b.kind === 'priority') meaning = meaning || '9';
+  else if (!meanings[b.kind].includes(meaning)) fail(400, 'Chọn ý nghĩa cho giá trị mới (dùng để tính tiến độ)');
+  const r = await c.env.DB.prepare(`INSERT INTO categories (project_id, kind, value, meaning, sort) VALUES (?, ?, ?, ?, (SELECT coalesce(max(sort), 0) + 1 FROM categories WHERE project_id = ?)) RETURNING id, kind, value, meaning`)
+    .bind(pid, b.kind, value, meaning, pid).first().catch(() => fail(400, 'Giá trị này đã có trong danh mục'));
+  return c.json(r, 201);
+});
+project.patch('/:pid/categories/:cid', async c => {
+  const { pid } = await need(c, 'manager');
+  const b = await c.req.json<Record<string, any>>();
+  const value = str(b.value, 100);
+  if (!value) fail(400, 'Nhập tên hiển thị');
+  const r = await c.env.DB.prepare('UPDATE categories SET value = ? WHERE id = ? AND project_id = ? RETURNING id, kind, value, meaning').bind(value, Number(c.req.param('cid')), pid).first()
+    .catch(() => fail(400, 'Giá trị này đã có trong danh mục'));
+  if (!r) fail(404, 'Không tìm thấy giá trị');
+  return c.json(r);
+});
+
+// ---------- Link truy cập (người quản lý) ----------
+project.post('/:pid/link/rotate', async c => {
+  const { pid } = await need(c, 'manager');
+  const token = randomToken();
+  const r = await c.env.DB.prepare(`UPDATE access_links SET token = ?, version = version + 1 WHERE project_id = ? AND member_id IS NULL AND revoked_at IS NULL RETURNING token`).bind(token, pid).first<{ token: string }>();
+  if (!r) await c.env.DB.prepare('INSERT INTO access_links (project_id, token) VALUES (?, ?)').bind(pid, token).run();
+  return c.json({ token });
+});

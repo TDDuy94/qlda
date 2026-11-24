@@ -1,0 +1,78 @@
+// Thành phần giao diện dùng chung.
+import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
+import type { Task } from './types';
+import { STATE_LABEL, type Logic } from './logic';
+
+const COLORS = ['#3a5bd9', '#1f8a5b', '#c2410c', '#7c3aed', '#0e7490', '#b7791f', '#be185d'];
+const initials = (n: string) => n.split(' ').filter(Boolean).slice(-2).map(w => w[0]).join('').toUpperCase();
+
+export function Avatar({ id, name }: { id: number | null; name?: string }) {
+  if (!id || !name) return <span className="av" style={{ background: '#cfcec8' }}>?</span>;
+  return <span className="av" style={{ background: COLORS[(id - 1) % COLORS.length] }}>{initials(name)}</span>;
+}
+export function Who({ id, name }: { id: number | null; name?: string }) {
+  if (!id || !name) return <span className="none">Chưa có người nhận</span>;
+  return <span className="who"><Avatar id={id} name={name} />{name}</span>;
+}
+export function Pill({ t, L }: { t: Task; L: Logic }) {
+  const k = L.state(t);
+  return <span className={`pill s-${k}`}>{STATE_LABEL[k]}</span>;
+}
+export function Prio({ v }: { v: string }) {
+  if (!v) return <span className="none">Chưa có</span>;
+  return <span className={`prio ${v === 'Ưu tiên trước' ? 'p0' : v === 'Cao' ? 'p1' : ''}`}>{v}</span>;
+}
+export function Warn({ t, L }: { t: Task; L: Logic }) {
+  const w = L.warn(t);
+  return <span className={`warn ${w.c}`}>{w.l}</span>;
+}
+
+// ---------- Thông báo nhanh và hộp thoại ----------
+type UiCtx = {
+  toast: (m: string) => void;
+  modal: (render: (close: () => void) => ReactNode) => void;
+  ask: (title: string, opts?: { label?: string; initial?: string; placeholder?: string; multiline?: boolean }) => Promise<string | null>;
+};
+const Ctx = createContext<UiCtx>(null!);
+export const useUi = () => useContext(Ctx);
+
+export function UiProvider({ children }: { children: ReactNode }) {
+  const [msg, setMsg] = useState<string | null>(null);
+  const [content, setContent] = useState<ReactNode>(null);
+  const timer = useRef<number>(0);
+  const toast = useCallback((m: string) => {
+    setMsg(m); clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setMsg(null), 2600);
+  }, []);
+  const close = useCallback(() => setContent(null), []);
+  const modal = useCallback((render: (close: () => void) => ReactNode) => setContent(render(close)), [close]);
+  const ask = useCallback((title: string, opts: { label?: string; initial?: string; placeholder?: string; multiline?: boolean } = {}) =>
+    new Promise<string | null>(resolve => {
+      const done = (v: string | null) => { setContent(null); resolve(v); };
+      setContent(<AskBox title={title} {...opts} onDone={done} />);
+    }), []);
+  return (
+    <Ctx.Provider value={{ toast, modal, ask }}>
+      {children}
+      {content && <div className="scrim show" style={{ zIndex: 55 }} onClick={close} />}
+      {content && <div className="modal show" role="dialog">{content}</div>}
+      <div className={`toast ${msg ? 'show' : ''}`}>{msg}</div>
+    </Ctx.Provider>
+  );
+}
+
+function AskBox({ title, label, initial = '', placeholder, multiline, onDone }: { title: string; label?: string; initial?: string; placeholder?: string; multiline?: boolean; onDone: (v: string | null) => void }) {
+  const [v, setV] = useState(initial);
+  return (
+    <form onSubmit={e => { e.preventDefault(); if (v.trim()) onDone(v.trim()); }}>
+      <div className="mh">{title}</div>
+      <div className="mb">
+        {label && <label className="f">{label}</label>}
+        {multiline
+          ? <textarea className="input" autoFocus value={v} placeholder={placeholder} onChange={e => setV(e.target.value)} />
+          : <input className="input" autoFocus value={v} placeholder={placeholder} onChange={e => setV(e.target.value)} />}
+      </div>
+      <div className="mf"><button type="button" className="btn" onClick={() => onDone(null)}>Hủy</button><button className="btn primary" disabled={!v.trim()}>Đồng ý</button></div>
+    </form>
+  );
+}

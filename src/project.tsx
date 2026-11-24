@@ -1,0 +1,91 @@
+// Dữ liệu và thao tác của dự án đang mở, dùng chung cho mọi màn hình.
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { api, ApiError, setActor } from './api';
+import { makeLogic, type Logic } from './logic';
+import type { Boot, Task, Intake } from './types';
+import { useUi } from './ui';
+
+type Ctx = {
+  d: Boot; L: Logic; reload: () => Promise<void>;
+  myId: number | null; myName: string; isMgr: boolean;
+  setActorId: (id: number | null) => void;
+  name: (id: number | null) => string;
+  roots: Task[]; tasks: Task[]; kids: (t: Task) => Task[];
+  saveTask: (t: Task, changes: Partial<Task> & { archived?: boolean }, okMsg?: string) => Promise<Task | null>;
+  createTask: (body: Record<string, unknown>) => Promise<Task | null>;
+  setIntake: (it: Intake) => void;
+  openTask: (id: number | null) => void; openId: number | null;
+  seen: (t: Task) => boolean; markSeen: (t: Task) => void;
+};
+const ProjectCtx = createContext<Ctx>(null!);
+export const useP = () => useContext(ProjectCtx);
+
+const actorKey = (pid: number) => `qlda_actor_${pid}`;
+
+export function ProjectProvider({ pid, children, fallback }: { pid: number; children: ReactNode; fallback: (err: string) => ReactNode }) {
+  const ui = useUi();
+  const [d, setD] = useState<Boot | null>(null);
+  const [err, setErr] = useState('');
+  const [actorId, setActorState] = useState<number | null>(() => Number(localStorage.getItem(actorKey(pid))) || null);
+  const [openId, setOpenId] = useState<number | null>(null);
+  const [seenMap, setSeenMap] = useState<Record<string, string>>(() => JSON.parse(localStorage.getItem(`qlda_seen_${pid}`) || '{}'));
+
+  const reload = useCallback(async () => {
+    try { setD(await api<Boot>('GET', `/p/${pid}/bootstrap`)); setErr(''); }
+    catch (e) { setErr((e as Error).message); }
+  }, [pid]);
+  useEffect(() => { setD(null); reload(); }, [reload]);
+
+  const myId = d?.me?.personId ?? actorId;
+  useEffect(() => { setActor(d?.me ? null : actorId); }, [d?.me, actorId]);
+
+  const setActorId = useCallback((id: number | null) => {
+    setActorState(id);
+    if (id) localStorage.setItem(actorKey(pid), String(id)); else localStorage.removeItem(actorKey(pid));
+    if (!localStorage.getItem(`qlda_first_${pid}_${id}`)) localStorage.setItem(`qlda_first_${pid}_${id}`, new Date().toISOString());
+  }, [pid]);
+
+  const value = useMemo<Ctx | null>(() => {
+    if (!d) return null;
+    const L = makeLogic(d.categories);
+    const names = new Map(d.members.map(m => [m.id, m.name]));
+    const tasks = d.tasks.filter(t => !t.archived_at);
+    const roots = tasks.filter(t => !t.parent_id);
+    const replaceTask = (t: Task) => setD(old => old && ({ ...old, tasks: old.tasks.some(x => x.id === t.id) ? old.tasks.map(x => (x.id === t.id ? t : x)) : [...old.tasks, t] }));
+    const handle = async <T,>(fn: () => Promise<T>, okMsg?: string): Promise<T | null> => {
+      try { const r = await fn(); if (okMsg) ui.toast(okMsg); return r; }
+      catch (e) {
+        if (e instanceof ApiError && e.status === 409 && e.data?.task) replaceTask(e.data.task);
+        ui.toast((e as Error).message); return null;
+      }
+    };
+    const first = localStorage.getItem(`qlda_first_${pid}_${myId}`) || '';
+    return {
+      d, L, reload, myId, myName: d.me?.name ?? ((myId && names.get(myId)) || ''), isMgr: d.level === 'owner' || d.level === 'manager',
+      setActorId, name: id => (id ? names.get(id) ?? '' : ''), roots, tasks, kids: t => tasks.filter(x => x.parent_id === t.id),
+      saveTask: (t, changes, okMsg) => handle(async () => {
+        const r = await api<Task>('PATCH', `/p/${pid}/tasks/${t.id}`, { ...changes, version: t.version });
+        replaceTask(r); return r;
+      }, okMsg),
+      createTask: body => handle(async () => {
+        const r = await api<Task>('POST', `/p/${pid}/tasks`, body);
+        replaceTask(r);
+        if (r.intake_id) setD(old => old && ({ ...old, intakes: old.intakes.map(i => (i.id === r.intake_id ? { ...i, status: 'task' } : i)) }));
+        return r;
+      }, 'Đã tạo việc'),
+      setIntake: it => setD(old => old && ({ ...old, intakes: old.intakes.some(i => i.id === it.id) ? old.intakes.map(i => (i.id === it.id ? it : i)) : [it, ...old.intakes] })),
+      openTask: setOpenId, openId,
+      // "Mới được giao": việc giao cho tôi sau lần đầu tôi dùng web trên thiết bị này mà tôi chưa mở xem.
+      seen: t => !t.assigned_at || t.assigned_at <= first || seenMap[t.id] === t.assigned_at,
+      markSeen: t => {
+        if (!t.assigned_at || seenMap[t.id] === t.assigned_at) return;
+        const next = { ...seenMap, [t.id]: t.assigned_at };
+        setSeenMap(next); localStorage.setItem(`qlda_seen_${pid}`, JSON.stringify(next));
+      },
+    };
+  }, [d, myId, openId, seenMap, pid, reload, setActorId, ui]);
+
+  if (err) return <>{fallback(err)}</>;
+  if (!value) return <div className="loading">Đang tải dự án…</div>;
+  return <ProjectCtx.Provider value={value}>{children}</ProjectCtx.Provider>;
+}

@@ -1,0 +1,51 @@
+import { useP } from '../project';
+import { Pill, Prio } from '../ui';
+import { fmtDate } from '../logic';
+import type { Task } from '../types';
+
+export function Mine() {
+  const P = useP(); const { L } = P;
+  if (!P.myId) return <div className="empty">Chọn tên để xem việc của bạn.</div>;
+  const all = P.tasks.filter(t => t.assignee_id === P.myId);
+  const newly = all.filter(t => !P.seen(t));
+  const rest = all.filter(t => !newly.includes(t));
+  const rework = rest.filter(t => L.state(t) === 'rework');
+  const urgent = rest.filter(t => (L.isLate(t) || L.isSoon(t)) && L.state(t) !== 'rework');
+  const doing = rest.filter(t => L.state(t) === 'doing' && !L.isLate(t) && !L.isSoon(t));
+  const review = rest.filter(t => L.state(t) === 'review');
+  const other = rest.filter(t => ['paused', 'unknown'].includes(L.state(t)) && !L.isLate(t) && !L.isSoon(t));
+  const approve = P.isMgr ? P.tasks.filter(t => L.state(t) === 'review') : [];
+
+  const Sec = ({ title, arr, hint }: { title: string; arr: Task[]; hint?: (t: Task) => React.ReactNode }) => (
+    <>
+      <div className="section-title"><span>{title}</span><span>{arr.length}</span></div>
+      {arr.map(t => (
+        <div key={t.id} className="item" onClick={() => P.openTask(t.id)}>
+          <div className="grow">
+            <div className="t">{t.title}{t.parent_id && <span className="tag" style={{ marginLeft: 6 }}>việc con</span>}</div>
+            <div className="m"><Pill t={t} L={L} /> <Prio v={L.value(t.priority_id)} /> {t.due_date && <span>hạn {fmtDate(t.due_date)}</span>}{hint?.(t)}</div>
+          </div>
+          <span className={`warn ${L.warn(t).c}`}>{L.warn(t).l}</span>
+        </div>))}
+      {!arr.length && <div className="empty">Không có.</div>}
+    </>
+  );
+  return (
+    <>
+      <div className="head"><div><h1>Việc của tôi</h1><div className="sub">{P.myName} · {P.d.project.name}</div></div></div>
+      <div className="grid two">
+        <div className="card">
+          <Sec title="Mới được giao cho bạn" arr={newly} />
+          <Sec title="Cần cập nhật lại" arr={rework} hint={t => t.review_note ? <span style={{ color: 'var(--rework)' }}>{t.review_note}</span> : null} />
+          <Sec title="Quá hạn và sắp đến hạn" arr={urgent} />
+          <Sec title="Đang làm" arr={doing} />
+        </div>
+        <div className="card">
+          {P.isMgr && <Sec title="Chờ bạn duyệt" arr={approve} hint={t => <span>{P.name(t.assignee_id)}</span>} />}
+          <Sec title="Đã báo hoàn thành, chờ duyệt" arr={review} />
+          <Sec title="Tạm dừng / chưa xác định" arr={other} />
+        </div>
+      </div>
+    </>
+  );
+}

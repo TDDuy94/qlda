@@ -1,0 +1,11 @@
+[
+  { "kind": "status", "value": "Đang thực hiện", "meaning": "doing" },
+  { "kind": "status", "value": "Hoàn thành", "meaning": "done" },
+  { "kind": "status", "value": "Tạm dừng", "meaning": "paused" },
+  { "kind": "priority", "value": "Ưu tiên trước", "meaning": "1" },
+  { "kind": "priority", "value": "Cao", "meaning": "2" },
+  { "kind": "priority", "value": "Trung bình", "meaning": "3" },
+  { "kind": "priority", "value": "Thấp", "meaning": "4" },
+  { "kind": "review", "value": "Cần cập nhật tiếp", "meaning": "rework" },
+  { "kind": "review", "value": "Hoàn thành", "meaning": "done" }
+]
