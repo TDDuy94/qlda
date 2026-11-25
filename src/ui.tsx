@@ -1,5 +1,5 @@
 // Thành phần giao diện dùng chung.
-import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Task } from './types';
 import { STATE_LABEL, type Logic } from './logic';
 
@@ -70,14 +70,34 @@ export function UiProvider({ children }: { children: ReactNode }) {
       const done = (v: string | null) => { setContent(null); resolve(v); };
       setContent(<AskBox title={title} {...opts} onDone={done} />);
     }), []);
+  // Số chỗ đặt hộp thoại (ModalHost) đang có bên trong cây giao diện, ví dụ trong ProjectProvider.
+  const [hosts, setHosts] = useState(0);
+  const host = useMemo(() => ({ content, close, register: () => { setHosts(n => n + 1); return () => setHosts(n => n - 1); } }), [content, close]);
   return (
     <Ctx.Provider value={{ toast, modal, ask }}>
-      {children}
-      {content && <div className="scrim show" style={{ zIndex: 55 }} onClick={close} />}
-      {content && <div className="modal show" role="dialog">{content}</div>}
+      <HostCtx.Provider value={host}>
+        {children}
+        {hosts === 0 && <ModalView content={content} close={close} />}
+      </HostCtx.Provider>
       <div className={`toast ${msg ? 'show' : ''}`}>{msg}</div>
     </Ctx.Provider>
   );
+}
+
+// Hộp thoại phải vẽ bên trong ProjectProvider thì form (vd. Thêm công việc) mới đọc được dữ liệu dự án.
+// Khi có ModalHost ở đó, UiProvider nhường chỗ, không tự vẽ hộp thoại nữa.
+const HostCtx = createContext<{ content: ReactNode; close: () => void; register: () => () => void }>(null!);
+export function ModalHost() {
+  const { content, close, register } = useContext(HostCtx);
+  useEffect(register, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return <ModalView content={content} close={close} />;
+}
+function ModalView({ content, close }: { content: ReactNode; close: () => void }) {
+  if (!content) return null;
+  return <>
+    <div className="scrim show" style={{ zIndex: 55 }} onClick={close} />
+    <div className="modal show" role="dialog">{content}</div>
+  </>;
 }
 
 function AskBox({ title, label, initial = '', placeholder, multiline, onDone }: { title: string; label?: string; initial?: string; placeholder?: string; multiline?: boolean; onDone: (v: string | null) => void }) {

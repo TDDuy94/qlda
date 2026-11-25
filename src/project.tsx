@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { api, ApiError, setActor } from './api';
 import { makeLogic, type Logic } from './logic';
 import type { Boot, Task, Intake } from './types';
-import { useUi } from './ui';
+import { ModalHost, useUi } from './ui';
 
 type Ctx = {
   d: Boot; L: Logic; reload: () => Promise<void>;
@@ -87,5 +87,5 @@ export function ProjectProvider({ pid, children, fallback }: { pid: number; chil
 
   if (err) return <>{fallback(err)}</>;
   if (!value) return <div className="loading">Đang tải dự án…</div>;
-  return <ProjectCtx.Provider value={value}>{children}</ProjectCtx.Provider>;
+  return <ProjectCtx.Provider value={value}>{children}<ModalHost /></ProjectCtx.Provider>;
 }
