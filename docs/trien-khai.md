@@ -28,10 +28,10 @@ Nếu PowerShell báo `npx.ps1 cannot be loaded` (máy chặn chạy script), g�
    ```powershell
    npx wrangler pages secret put SESSION_SECRET --project-name qlda
    ```
-6. Tạo tài khoản chủ web. Mật khẩu chỉ nằm trong biến môi trường của cửa sổ PowerShell này:
+6. Tạo tài khoản chủ web. Mật khẩu gõ ẩn (`-AsSecureString`) và chỉ nằm trong biến môi trường của cửa sổ PowerShell này:
    ```powershell
-   $env:QLDA_OWNER_PASSWORD = Read-Host "Mật khẩu chủ web"
-   node scripts/create-owner.mjs --name "Trần Đạt Duy" --username chuweb > owner.sql
+   $s = Read-Host "Mật khẩu chủ web (tối thiểu 10 ký tự)" -AsSecureString; $env:QLDA_OWNER_PASSWORD = [Net.NetworkCredential]::new("", $s).Password
+   node scripts/create-owner.mjs --name "Trần Đạt Duy" --username chuweb --out owner.sql
    npx wrangler d1 execute qlda --remote --file=owner.sql
    Remove-Item owner.sql; Remove-Item Env:QLDA_OWNER_PASSWORD
    ```

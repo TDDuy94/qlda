@@ -13,5 +13,11 @@ if (!name || !username || !password || password.length < 10) {
   console.error('Cần --name, --username và biến QLDA_OWNER_PASSWORD (tối thiểu 10 ký tự).');
   process.exit(1);
 }
-console.log(`INSERT OR IGNORE INTO people (name) VALUES (${sql(name)});`);
-console.log(`INSERT INTO accounts (person_id, username, password_hash, is_owner) SELECT id, ${sql(username)}, ${sql(hashPassword(password))}, 1 FROM people WHERE name = ${sql(name)};`);
+const out = [
+  `INSERT OR IGNORE INTO people (name) VALUES (${sql(name)});`,
+  `INSERT INTO accounts (person_id, username, password_hash, is_owner) SELECT id, ${sql(username)}, ${sql(hashPassword(password))}, 1 FROM people WHERE name = ${sql(name)};`,
+].join('\n') + '\n';
+// --out ghi file UTF-8; tránh lệnh ">" của Windows PowerShell 5.1 (ghi UTF-16).
+const file = arg('out');
+if (file) { (await import('node:fs')).writeFileSync(file, out, 'utf8'); console.error(`Đã ghi ${file}`); }
+else process.stdout.write(out);
