@@ -26,6 +26,12 @@ export function IntakeView() {
       P.setIntake(it); setF({ ...f, content: '' }); ui.toast('Đã lưu mục tiếp nhận');
     } catch (e) { ui.toast((e as Error).message); } finally { setBusy(false); }
   };
+  // Người quản lý xóa mục tiếp nhận (xóa mềm, bản xuất vẫn giữ). Việc đã tạo từ mục này không bị xóa theo.
+  const del = async (i: Intake) => {
+    if (!confirm('Xóa mục tiếp nhận này? Mục sẽ biến khỏi web; việc đã tạo từ mục này vẫn giữ nguyên.')) return;
+    try { await api('DELETE', `/p/${P.d.project.id}/intakes/${i.id}`, {}); await P.reload(); ui.toast('Đã xóa mục tiếp nhận'); }
+    catch (e) { ui.toast((e as Error).message); }
+  };
   const ack = async (i: Intake) => {
     try { P.setIntake(await api<Intake>('PATCH', `/p/${P.d.project.id}/intakes/${i.id}`, { status: 'ack' })); ui.toast('Đã đánh dấu đã ghi nhận'); }
     catch (e) { ui.toast((e as Error).message); }
@@ -65,6 +71,7 @@ export function IntakeView() {
                   <span className="spacer" />
                   <button className="btn sm" onClick={() => ui.modal(c => <TaskForm close={c} intake={{ id: i.id, content: i.content }} />)}>＋ Tạo việc</button>
                   {i.status === 'new' && <button className="btn sm" onClick={() => ack(i)}>Đã ghi nhận</button>}
+                  {P.isMgr && <button className="btn sm" onClick={() => del(i)}>Xóa</button>}
                   <span>· nhập bởi {i.created_by}</span>
                 </div>
               </div>);

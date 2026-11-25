@@ -46,7 +46,7 @@ project.get('/:pid/bootstrap', async c => {
     db.prepare(`SELECT p.id, p.name, m.role, m.active FROM project_members m JOIN people p ON p.id = m.person_id WHERE m.project_id = ? ORDER BY m.active DESC, p.name`).bind(pid).all(),
     categories(c, pid),
     db.prepare(`${TASK_SELECT} WHERE t.project_id = ? AND t.deleted_at IS NULL ${mgr ? '' : 'AND t.archived_at IS NULL'} ORDER BY t.id`).bind(pid).all(),
-    db.prepare('SELECT * FROM intakes WHERE project_id = ? ORDER BY coalesce(occurred_at, created_at) DESC').bind(pid).all(),
+    db.prepare('SELECT * FROM intakes WHERE project_id = ? AND deleted_at IS NULL ORDER BY coalesce(occurred_at, created_at) DESC').bind(pid).all(),
     db.prepare('SELECT * FROM project_docs WHERE project_id = ? ORDER BY kind, sort, id').bind(pid).all(),
     mgr ? db.prepare('SELECT token FROM access_links WHERE project_id = ? AND member_id IS NULL AND revoked_at IS NULL ORDER BY id DESC').bind(pid).first<{ token: string }>() : null,
   ]);
@@ -95,7 +95,7 @@ project.post('/:pid/tasks', async c => {
   }
   let intake: number | null = null;
   if (b.intake_id) {
-    const it = await c.env.DB.prepare('SELECT id FROM intakes WHERE id = ? AND project_id = ?').bind(Number(b.intake_id), pid).first<{ id: number }>();
+    const it = await c.env.DB.prepare('SELECT id FROM intakes WHERE id = ? AND project_id = ? AND deleted_at IS NULL').bind(Number(b.intake_id), pid).first<{ id: number }>();
     if (!it) fail(400, 'Mục tiếp nhận không thuộc dự án');
     intake = it!.id;
   }
@@ -213,6 +213,10 @@ project.delete('/:pid/tasks/:tid', async c => {
   await c.env.DB.batch([
     c.env.DB.prepare('UPDATE tasks SET deleted_at = ?, version = version + 1, updated_at = ? WHERE project_id = ? AND (id = ? OR parent_id = ?) AND deleted_at IS NULL').bind(ts, ts, pid, t.id, t.id),
     c.env.DB.prepare(`INSERT INTO task_events (task_id, field, old_value, new_value, actor_name, actor_kind) VALUES (?, 'deleted', NULL, ?, ?, ?)`).bind(t.id, t.title, actor.name, actor.kind),
+    // Mục tiếp nhận không còn việc nào thì quay về "Chưa xử lý" để không bị bỏ sót.
+    c.env.DB.prepare(`UPDATE intakes SET status = 'new' WHERE project_id = ?1 AND status = 'task'
+      AND id IN (SELECT intake_id FROM tasks WHERE project_id = ?1 AND (id = ?2 OR parent_id = ?2) AND intake_id IS NOT NULL)
+      AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.intake_id = intakes.id AND t.deleted_at IS NULL)`).bind(pid, t.id),
   ]);
   return c.json({ ok: true });
 });
@@ -244,9 +248,18 @@ project.patch('/:pid/intakes/:iid', async c => {
   await actorFor(c, pid, level);
   const b = await c.req.json<Record<string, any>>();
   if (!['new', 'task', 'ack'].includes(b.status)) fail(400, 'Trạng thái không hợp lệ');
-  const r = await c.env.DB.prepare('UPDATE intakes SET status = ? WHERE id = ? AND project_id = ? RETURNING *').bind(b.status, Number(c.req.param('iid')), pid).first();
+  const r = await c.env.DB.prepare('UPDATE intakes SET status = ? WHERE id = ? AND project_id = ? AND deleted_at IS NULL RETURNING *').bind(b.status, Number(c.req.param('iid')), pid).first();
   if (!r) fail(404, 'Không tìm thấy mục tiếp nhận');
   return c.json(r);
+});
+
+// Xóa mục tiếp nhận (người quản lý). Xóa mềm; việc đã tạo từ mục này vẫn giữ nguyên.
+project.delete('/:pid/intakes/:iid', async c => {
+  const { pid } = await need(c, 'manager');
+  const r = await c.env.DB.prepare('UPDATE intakes SET deleted_at = ? WHERE id = ? AND project_id = ? AND deleted_at IS NULL')
+    .bind(new Date().toISOString(), Number(c.req.param('iid')), pid).run();
+  if (!r.meta.changes) fail(404, 'Không tìm thấy mục tiếp nhận');
+  return c.json({ ok: true });
 });
 
 // ---------- Thông tin & quy ước (người quản lý) ----------
