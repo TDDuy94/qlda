@@ -319,8 +319,9 @@ project.delete('/:pid/members/:mid', async c => {
   const m = await db.prepare('SELECT role FROM project_members WHERE project_id = ? AND person_id = ?').bind(pid, mid).first<{ role: string }>();
   if (!m) fail(404, 'Không tìm thấy thành viên');
   if (m!.role === 'manager') fail(403, 'Người quản lý dự án do chủ web gỡ trong trang Quản trị');
-  // Lịch sử giao việc (task_events) lưu tên người, không lưu id.
-  const used = await db.prepare(`SELECT 1 FROM tasks t WHERE t.project_id = ?1 AND (t.assignee_id = ?2 OR EXISTS (
+  // Lịch sử giao việc (task_events) lưu tên người, không lưu id. Việc đã xóa không tính:
+  // người vẫn còn trong danh sách nhân sự chung nên bản xuất vẫn đọc được tên người phụ trách.
+  const used = await db.prepare(`SELECT 1 FROM tasks t WHERE t.project_id = ?1 AND t.deleted_at IS NULL AND (t.assignee_id = ?2 OR EXISTS (
       SELECT 1 FROM task_events e WHERE e.task_id = t.id AND e.field = 'assignee_id'
         AND (SELECT name FROM people WHERE id = ?2) IN (e.old_value, e.new_value))) LIMIT 1`)
     .bind(pid, mid).first();
