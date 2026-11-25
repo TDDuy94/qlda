@@ -56,8 +56,7 @@ function Row({ t, sub, nested }: { t: Task; sub?: boolean; nested: boolean }) {
       <tr className={`row ${sub ? 'sub-row' : ''}`} onClick={() => P.openTask(t.id)}>
         <td className="title-cell">{t.title}{t.parent_id && !sub ? <small>việc con của: {P.tasks.find(x => x.id === t.parent_id)?.title}</small> : null}
           {K.length > 0 && <small>{dn}/{K.length} việc con xong</small>}
-          {t.blocker && <small style={{ color: 'var(--rework)' }}>⚑ {t.blocker}</small>}
-          {P.isMgr && (L.state(t) === 'done' || t.archived_at) && <button className="btn sm" style={{ color: 'var(--late)', marginTop: 4 }} title="Xóa việc đã hoàn thành (chỉ người quản lý)" onClick={e => { e.stopPropagation(); P.deleteTask(t); }}>Xóa</button>}</td>
+          {t.blocker && <small style={{ color: 'var(--rework)' }}>⚑ {t.blocker}</small>}</td>
         <td onClick={stop}>
           <select className={`cell ${t.assignee_id ? 'who-cell' : 's-none'}`} style={memberCellStyle(t.assignee_id)} value={t.assignee_id ?? ''} onChange={e => save({ assignee_id: num(e.target.value) })}>
             <option value="">Chưa có người nhận</option>
@@ -77,6 +76,8 @@ function Row({ t, sub, nested }: { t: Task; sub?: boolean; nested: boolean }) {
         <td onClick={stop}><input className="cell" type="date" value={t.due_date ?? ''} onChange={e => save({ due_date: e.target.value || null })} /></td>
         <td><Warn t={t} L={L} /></td>
         <td onClick={stop}><NoteCell t={t} /></td>
+        {/* Cột Xóa: chỉ người quản lý thấy; nút chỉ có ở việc đã hoàn thành hoặc đã lưu trữ */}
+        {P.isMgr && <td onClick={stop}>{(L.state(t) === 'done' || t.archived_at) && <button className="btn sm" style={{ color: 'var(--late)' }} title="Xóa việc đã hoàn thành (chỉ người quản lý)" onClick={() => P.deleteTask(t)}>Xóa</button>}</td>}
       </tr>
       {K.map(k => <Row key={k.id} t={k} sub nested={nested} />)}
     </>
@@ -129,9 +130,9 @@ export function Tasks() {
       </div>
       <div className="card" style={{ overflow: 'auto' }}>
         <table><tbody>
-          <tr><th>Tên công việc</th><th>Người phụ trách</th><th>Mức ưu tiên</th><th>Trạng thái</th><th>Trạng thái người kiểm</th><th>Ngày bắt đầu</th><th>Hạn hoàn thành</th><th>Cảnh báo</th><th>Lưu ý</th></tr>
+          <tr><th>Tên công việc</th><th>Người phụ trách</th><th>Mức ưu tiên</th><th>Trạng thái</th><th>Trạng thái người kiểm</th><th>Ngày bắt đầu</th><th>Hạn hoàn thành</th><th>Cảnh báo</th><th>Lưu ý</th>{P.isMgr && <th>Xóa</th>}</tr>
           {list.map(t => <Row key={t.id} t={t} nested={nested} />)}
-          {!list.length && <tr><td colSpan={9} className="empty">Không có việc nào khớp bộ lọc.</td></tr>}
+          {!list.length && <tr><td colSpan={P.isMgr ? 10 : 9} className="empty">Không có việc nào khớp bộ lọc.</td></tr>}
         </tbody></table>
       </div>
     </>
