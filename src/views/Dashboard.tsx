@@ -1,13 +1,37 @@
+// Trang Tổng quan: bố cục dashboard (hàng KPI → lịch đến hạn + tiến độ → ưu tiên + việc gấp → nhân sự).
+// Biểu đồ vẽ bằng SVG thuần, không thêm thư viện. Bấm KPI hoặc dòng nhân sự để mở bảng Công việc đã lọc.
 import { useState } from 'react';
 import { useP } from '../project';
 import { go } from '../App';
-import { Prio, Who } from '../ui';
+import { Avatar, Prio } from '../ui';
 import { fmtDate, type StateKey } from '../logic';
+import type { Task } from '../types';
 
-const ORDER: [StateKey, string, string][] = [
-  ['doing', 'Đang thực hiện', '--doing'], ['review', 'Chờ duyệt', '--review'], ['rework', 'Cần cập nhật', '--rework'],
-  ['done', 'Hoàn thành', '--done'], ['paused', 'Tạm dừng', '--paused'], ['unknown', 'Chưa xác định', '--unknown'],
+const ORDER: [StateKey, string][] = [
+  ['done', 'Hoàn thành'], ['doing', 'Đang thực hiện'], ['rework', 'Cần cập nhật'],
+  ['review', 'Chờ duyệt'], ['paused', 'Tạm dừng'], ['unknown', 'Chưa xác định'],
 ];
+const OPEN: StateKey[] = ['doing', 'rework', 'review', 'paused', 'unknown'];
+const v = (k: string) => `var(--${k})`;
+
+// Ngày dạng 'YYYY-MM-DD' ↔ số ngày, để chia tuần (thứ Hai là đầu tuần).
+const DAY = 864e5;
+const num = (s: string) => Math.floor(Date.parse(s.slice(0, 10)) / DAY);
+const str = (n: number) => new Date(n * DAY).toISOString().slice(0, 10);
+const dm = (n: number) => { const [, m, d] = str(n).split('-'); return `${d}/${m}`; };
+const vnDate = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
+
+const Icon = ({ d }: { d: string }) => (
+  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
+);
+const IC = {
+  all: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
+  done: 'M20 6 9 17l-5-5',
+  doing: 'M12 2v4M12 18v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M2 12h4M18 12h4M4.9 19.1l2.8-2.8M16.3 7.7l2.8-2.8',
+  review: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+  none: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM19 8v6M22 11h-6',
+  late: 'M12 8v4l2.5 2.5M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z',
+};
 
 export function Dashboard() {
   const P = useP(); const { L } = P;
@@ -15,78 +39,252 @@ export function Dashboard() {
   const members = P.d.members.filter(m => m.active || P.roots.some(t => t.assignee_id === m.id));
   let R = P.roots;
   if (who !== 'all') R = R.filter(t => (who === 'none' ? !t.assignee_id : t.assignee_id === Number(who)));
-  const by = (k: StateKey) => R.filter(t => L.state(t) === k).length;
+
+  const st = new Map(R.map(t => [t.id, L.state(t)]));
+  const by = (k: StateKey) => R.filter(t => st.get(t.id) === k).length;
   const total = R.length, done = by('done'), late = R.filter(L.isLate).length, soon = R.filter(L.isSoon).length;
+  const unassigned = R.filter(t => !t.assignee_id).length;
   const pct = total ? Math.round((done / total) * 1000) / 10 : 0;
   const goto = (f: string) => go(`/p/${P.d.project.id}/cong-viec?loc=${f}`);
-  const urgent = R.filter(t => L.isLate(t) || L.isSoon(t)).sort((a, b) => (a.due_date ?? '').localeCompare(b.due_date ?? '')).slice(0, 10);
-  const prios = P.d.categories.filter(c => c.kind === 'priority');
-  const Kpi = ({ n, l, h, f, color }: { n: number; l: string; h: string; f: string; color?: string }) => (
-    <div className="card kpi" onClick={() => goto(f)}><div className="l">{l}</div><div className="n" style={{ color }}>{n}</div><div className="h sub">{h}</div></div>
-  );
-  const perPerson = [...members.map(m => ({ id: m.id as number | null, name: m.name })), { id: null, name: '' }].map(m => ({ ...m, T: P.roots.filter(t => t.assignee_id === m.id) }));
+  const share = (n: number) => (total ? `${Math.round((n / total) * 100)}%` : '0%');
+
+  // Việc mới tạo 8 tuần gần nhất (sparkline ở thẻ Tổng công việc).
+  const today = num(L.today);
+  const monday = today - ((new Date(today * DAY).getUTCDay() + 6) % 7);
+  const created = Array.from({ length: 8 }, (_, i) => {
+    const a = monday - (7 - i) * 7;
+    return R.filter(t => { const n = num(vnDate(t.created_at)); return n >= a && n < a + 7; }).length;
+  });
+  const thisWeek = created[7];
+
+  const kpis = [
+    { f: 'all', l: 'Tổng công việc', n: total, c: 'accent', ic: IC.all, h: `+${thisWeek} việc mới tuần này`, spark: created },
+    { f: 'done', l: 'Hoàn thành', n: done, c: 'done', ic: IC.done, h: `${pct}% tổng số việc`, bar: done },
+    { f: 'doing', l: 'Đang thực hiện', n: by('doing') + by('rework'), c: 'doing', ic: IC.doing, h: `${by('rework')} việc cần cập nhật`, bar: by('doing') + by('rework') },
+    { f: 'review', l: 'Chờ duyệt', n: by('review'), c: 'review', ic: IC.review, h: 'Chờ người quản lý duyệt', bar: by('review') },
+    { f: 'unassigned', l: 'Chưa có người nhận', n: unassigned, c: 'unknown', ic: IC.none, h: 'Ai cũng nhận được', bar: unassigned },
+    { f: 'late', l: 'Quá hạn', n: late, c: 'late', ic: IC.late, h: `${soon} việc sắp đến hạn`, bar: late, alert: late > 0 },
+  ];
+
+  const urgent = R.filter(t => L.isLate(t) || L.isSoon(t)).sort((a, b) => (a.due_date ?? '').localeCompare(b.due_date ?? '')).slice(0, 5);
+  const prios = [...P.d.categories.filter(c => c.kind === 'priority').map(p => ({ id: p.id as number | null, v: p.value })), { id: null, v: '' }]
+    .map(p => ({ ...p, T: R.filter(t => t.priority_id === p.id) })).filter(p => p.id || p.T.length);
+
+  const people = [...members.map(m => ({ id: m.id as number | null, name: m.name })), { id: null, name: '' }]
+    .map(m => ({ ...m, T: P.roots.filter(t => t.assignee_id === m.id) }))
+    .filter(m => m.id || m.T.length)
+    .sort((a, b) => b.T.length - a.T.length);
 
   return (
-    <>
+    <div className="dash">
       <div className="head">
-        <div><h1>Tổng quan tiến độ</h1><div className="sub">{P.d.project.name} · cập nhật {fmtDate(L.today)}</div></div>
-        <span className="spacer" />
-        <select className="input" style={{ width: 'auto' }} value={who} onChange={e => setWho(e.target.value)}>
-          <option value="all">Tất cả nhân sự</option>
-          {members.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
-          <option value="none">Chưa phân công</option>
-        </select>
-      </div>
-      <div className="grid kpis">
-        <Kpi n={total} l="Tổng công việc" h="Việc gốc, không tính việc con" f="all" />
-        <Kpi n={done} l="Hoàn thành" h={`Đạt ${pct}%`} f="done" color="var(--done)" />
-        <Kpi n={by('doing') + by('rework')} l="Đang thực hiện" h={`${by('rework')} việc cần cập nhật`} f="doing" color="var(--doing)" />
-        <Kpi n={by('review')} l="Chờ duyệt" h="Chờ người quản lý" f="review" color="var(--review)" />
-        <Kpi n={R.filter(t => !t.assignee_id).length} l="Chưa có người nhận" h="Ai cũng nhận được" f="unassigned" color="var(--unknown)" />
-        <Kpi n={late} l="Quá hạn" h={`${soon} việc sắp đến hạn`} f="late" color="var(--late)" />
-      </div>
-      <div className="grid two" style={{ marginTop: 14 }}>
-        <div className="card pad">
-          <h2>Trạng thái công việc</h2>
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 8 }}><span style={{ fontSize: 28, fontWeight: 700 }}>{pct}%</span><span className="sub">hoàn thành ({done}/{total} việc)</span></div>
-          <div className="stack">{ORDER.map(([k, l, c]) => by(k) ? <i key={k} title={`${l}: ${by(k)}`} style={{ width: `${(by(k) / total) * 100}%`, background: `var(${c})` }} /> : null)}</div>
-          <div className="legend">{ORDER.map(([k, l, c]) => <span key={k}><span className="dot" style={{ background: `var(${c})` }} />{l} <b>{by(k)}</b></span>)}</div>
-          <h2 style={{ marginTop: 20 }}>Theo mức ưu tiên</h2>
-          <table><tbody>
-            <tr><th>Mức</th><th className="num">Tổng</th><th className="num">Xong</th><th /></tr>
-            {[...prios.map(p => ({ id: p.id as number | null, v: p.value })), { id: null, v: '' }].map(p => {
-              const T = R.filter(t => t.priority_id === p.id); const dn = T.filter(t => L.state(t) === 'done').length;
-              if (!p.id && !T.length) return null;
-              return <tr key={p.id ?? 0}><td>{p.v ? <Prio v={p.v} /> : <span className="none">Chưa xác định</span>}</td><td className="num">{T.length}</td><td className="num">{dn}</td><td style={{ width: '40%' }}><div className="progress"><i style={{ width: `${T.length ? (dn / T.length) * 100 : 0}%` }} /></div></td></tr>;
-            })}
-          </tbody></table>
+        <div>
+          <div className="eyebrow">Tổng quan dự án</div>
+          <h1>{P.d.project.name}</h1>
+          <div className="sub">Số liệu tính trên việc gốc, không tính việc con · cập nhật {fmtDate(L.today)}</div>
         </div>
-        <div className="card">
-          <div className="pad" style={{ paddingBottom: 4 }}><h2>Quá hạn và sắp đến hạn</h2></div>
-          <div className="list">
-            {urgent.map(t => (
-              <div key={t.id} className="item" onClick={() => P.openTask(t.id)}>
-                <div className="grow"><div className="t">{t.title}</div><div className="m">{P.name(t.assignee_id) || 'Chưa có người nhận'} · hạn {fmtDate(t.due_date)}</div></div>
-                <span className={`warn ${L.warn(t).c}`}>{L.warn(t).l}</span>
+        <span className="spacer" />
+        <label className="filter">
+          <span className="sub">Nhân sự</span>
+          <select className="input" value={who} onChange={e => setWho(e.target.value)}>
+            <option value="all">Tất cả</option>
+            {members.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+            <option value="none">Chưa phân công</option>
+          </select>
+        </label>
+      </div>
+
+      <div className="grid kpis">
+        {kpis.map(k => (
+          <button key={k.f} className={`card kpi2 ${k.alert ? 'alert' : ''}`} onClick={() => goto(k.f)} title="Mở danh sách công việc">
+            <div className="kh"><span className="l">{k.l}</span><span className="ic" style={{ color: v(k.c), background: `color-mix(in srgb, ${v(k.c)} 12%, transparent)` }}><Icon d={k.ic} /></span></div>
+            <div className="n" style={{ color: k.f === 'all' ? undefined : k.n ? v(k.c) : 'var(--faint)' }}>{k.n}</div>
+            {k.spark ? <Spark data={k.spark} /> : <div className="mini"><i style={{ width: share(k.bar ?? 0), background: v(k.c) }} /></div>}
+            <div className="h">{k.h}</div>
+          </button>
+        ))}
+      </div>
+
+      <div className="grid split">
+        <div className="card pad">
+          <div className="ch">
+            <div><h2>Lịch đến hạn của việc chưa xong</h2><div className="sub">Số việc theo tuần đến hạn, tô màu theo trạng thái</div></div>
+          </div>
+          <DueChart R={R.filter(t => st.get(t.id) !== 'done')} state={t => st.get(t.id)!} monday={monday} today={today} />
+        </div>
+        <div className="card pad">
+          <div className="ch"><div><h2>Tiến độ chung</h2><div className="sub">{done}/{total} việc đã hoàn thành</div></div></div>
+          <div className="donut-wrap">
+            <Donut parts={ORDER.map(([k]) => ({ k, n: by(k) }))} total={total} pct={pct} />
+          </div>
+          <div className="slist">
+            {ORDER.map(([k, l]) => (
+              <div key={k} className="srow">
+                <span className="dot" style={{ background: v(k) }} /><span className="grow">{l}</span>
+                <b>{by(k)}</b><span className="pc">{share(by(k))}</span>
               </div>))}
-            {!urgent.length && <div className="empty">Không có việc gấp.</div>}
           </div>
         </div>
       </div>
-      <div className="card" style={{ marginTop: 14, overflow: 'auto' }}>
-        <div className="pad" style={{ paddingBottom: 0 }}><h2>Tiến độ theo nhân sự</h2></div>
-        <table><tbody>
-          <tr><th>Nhân sự</th><th className="num">Tổng</th><th className="num">Xong</th><th className="num">Đang làm</th><th className="num">Chờ duyệt</th><th className="num">Quá hạn</th><th className="num">Sắp hạn</th></tr>
-          {perPerson.filter(m => m.id || m.T.length).map(({ id, name, T }) => (
-            <tr key={id ?? 0}>
-              <td>{id ? <Who id={id} name={name} /> : <span className="none">Chưa phân công</span>}</td>
-              <td className="num">{T.length}</td><td className="num">{T.filter(t => L.state(t) === 'done').length}</td>
-              <td className="num">{T.filter(t => ['doing', 'rework'].includes(L.state(t))).length}</td>
-              <td className="num">{T.filter(t => L.state(t) === 'review').length}</td>
-              <td className="num" style={{ color: 'var(--late)' }}>{T.filter(L.isLate).length || ''}</td>
-              <td className="num" style={{ color: 'var(--review)' }}>{T.filter(L.isSoon).length || ''}</td>
-            </tr>))}
+
+      <div className="grid halves">
+        <div className="card pad">
+          <div className="ch"><div><h2>Theo mức ưu tiên</h2><div className="sub">Tỉ lệ hoàn thành trong từng mức</div></div></div>
+          <div className="prows">
+            {prios.map(p => {
+              const n = (k: StateKey) => p.T.filter(t => st.get(t.id) === k).length;
+              const dn = n('done');
+              return (
+                <div key={p.id ?? 0} className="prow">
+                  <div className="pl">{p.v ? <Prio v={p.v} /> : <span className="none">Chưa xác định</span>}<span className="sub">{dn}/{p.T.length}</span></div>
+                  <StackBar parts={ORDER.map(([k, l]) => ({ k, l, n: n(k) }))} total={p.T.length} />
+                </div>);
+            })}
+            {!prios.length && <div className="empty">Chưa có việc.</div>}
+          </div>
+        </div>
+        <div className="card">
+          <div className="pad ch" style={{ paddingBottom: 6 }}>
+            <div><h2>Cần chú ý</h2><div className="sub">{late} việc quá hạn · {soon} việc sắp đến hạn</div></div>
+            <span className="spacer" />
+            {urgent.length > 0 && <button className="linkbtn" onClick={() => goto('late')}>Xem tất cả</button>}
+          </div>
+          <div className="list">
+            {urgent.map(t => {
+              const w = L.warn(t);
+              return (
+                <div key={t.id} className="item" onClick={() => P.openTask(t.id)}>
+                  <span className={`ubar ${w.c}`} />
+                  <Avatar id={t.assignee_id} name={P.name(t.assignee_id)} />
+                  <div className="grow"><div className="t ell">{t.title}</div><div className="m">{P.name(t.assignee_id) || 'Chưa có người nhận'} · hạn {fmtDate(t.due_date)}</div></div>
+                  <span className={`badge ${w.c}`}>{w.l}</span>
+                </div>);
+            })}
+            {!urgent.length && <div className="empty ok">✓ Không có việc quá hạn hay sắp đến hạn.</div>}
+          </div>
+        </div>
+      </div>
+
+      <div className="card" style={{ overflow: 'auto' }}>
+        <div className="pad ch" style={{ paddingBottom: 4 }}>
+          <div><h2>Tiến độ theo nhân sự</h2><div className="sub">Toàn dự án, không theo bộ lọc nhân sự. Bấm tên để xem việc của người đó</div></div>
+          <span className="spacer" />
+          <div className="legend">{ORDER.map(([k, l]) => <span key={k}><span className="dot" style={{ background: v(k) }} />{l}</span>)}</div>
+        </div>
+        <table className="ptable"><tbody>
+          <tr><th>Nhân sự</th><th style={{ width: '34%' }}>Cơ cấu công việc</th><th className="num">Hoàn thành</th><th className="num">Tổng</th><th className="num">Đang làm</th><th className="num">Chờ duyệt</th><th className="num">Quá hạn</th><th className="num">Sắp hạn</th></tr>
+          {people.map(({ id, name, T }) => {
+            const n = (k: StateKey) => T.filter(t => L.state(t) === k).length;
+            const p = T.length ? Math.round((n('done') / T.length) * 100) : 0;
+            const lt = T.filter(L.isLate).length, sn = T.filter(L.isSoon).length;
+            return (
+              <tr key={id ?? 0} className="row" onClick={() => setWho(id ? String(id) : 'none')}>
+                <td>{id ? <span className="who"><Avatar id={id} name={name} />{name}</span> : <span className="none">Chưa phân công</span>}</td>
+                <td><StackBar parts={ORDER.map(([k, l]) => ({ k, l, n: n(k) }))} total={T.length} thin /></td>
+                <td className="num"><b>{p}%</b></td>
+                <td className="num">{T.length}</td>
+                <td className="num">{n('doing') + n('rework') || <span className="faint">0</span>}</td>
+                <td className="num">{n('review') || <span className="faint">0</span>}</td>
+                <td className="num">{lt ? <span className="badge late">{lt}</span> : <span className="faint">0</span>}</td>
+                <td className="num">{sn ? <span className="badge soon">{sn}</span> : <span className="faint">0</span>}</td>
+              </tr>);
+          })}
         </tbody></table>
+      </div>
+    </div>
+  );
+}
+
+function Spark({ data }: { data: number[] }) {
+  const W = 100, H = 22, max = Math.max(1, ...data);
+  const pts = data.map((d, i) => [(i / (data.length - 1)) * W, H - 2 - (d / max) * (H - 4)]);
+  const line = pts.map(p => p.map(x => x.toFixed(1)).join(',')).join(' ');
+  return (
+    <svg className="spark" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-label="Việc mới tạo 8 tuần gần nhất">
+      <polygon points={`0,${H} ${line} ${W},${H}`} fill="var(--accent)" opacity=".1" />
+      <polyline points={line} fill="none" stroke="var(--accent)" strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
+      <title>Việc mới tạo mỗi tuần (8 tuần): {data.join(', ')}</title>
+    </svg>
+  );
+}
+
+function StackBar({ parts, total, thin }: { parts: { k: StateKey; l: string; n: number }[]; total: number; thin?: boolean }) {
+  return (
+    <div className={`sbar ${thin ? 'thin' : ''}`}>
+      {total ? parts.map(p => p.n ? <i key={p.k} title={`${p.l}: ${p.n}`} style={{ width: `${(p.n / total) * 100}%`, background: v(p.k) }} /> : null) : null}
+    </div>
+  );
+}
+
+function Donut({ parts, total, pct }: { parts: { k: StateKey; n: number }[]; total: number; pct: number }) {
+  const r = 52, C = 2 * Math.PI * r;
+  let off = 0;
+  return (
+    <svg viewBox="0 0 140 140" className="donut" role="img" aria-label={`Hoàn thành ${pct}%`}>
+      <circle cx="70" cy="70" r={r} fill="none" stroke="var(--surface-2)" strokeWidth="16" />
+      {total > 0 && parts.map(p => {
+        if (!p.n) return null;
+        const len = (p.n / total) * C;
+        const el = <circle key={p.k} cx="70" cy="70" r={r} fill="none" stroke={v(p.k)} strokeWidth="16"
+          strokeDasharray={`${Math.max(len - 1.5, 0.5)} ${C}`} strokeDashoffset={-off} transform="rotate(-90 70 70)" />;
+        off += len; return el;
+      })}
+      <text x="70" y="70" textAnchor="middle" className="dv">{pct}%</text>
+      <text x="70" y="88" textAnchor="middle" className="dl">hoàn thành</text>
+    </svg>
+  );
+}
+
+// Cột chồng theo tuần đến hạn: "Đã qua hạn", 6 tuần từ tuần này, "Sau đó". Việc không có hạn ghi riêng.
+function DueChart({ R, state, monday, today }: { R: Task[]; state: (t: Task) => StateKey; monday: number; today: number }) {
+  const W = 6;
+  const cols: { l: string; s: string; T: Task[]; past?: boolean }[] = [
+    { l: 'Đã qua hạn', s: `trước ${dm(today)}`, T: [], past: true },
+    ...Array.from({ length: W }, (_, i) => ({ l: i === 0 ? 'Tuần này' : i === 1 ? 'Tuần sau' : `+${i} tuần`, s: dm(monday + i * 7), T: [] as Task[] })),
+    { l: 'Sau đó', s: `từ ${dm(monday + W * 7)}`, T: [] },
+  ];
+  const noDue: Task[] = [];
+  for (const t of R) {
+    if (!t.due_date) { noDue.push(t); continue; }
+    const n = num(t.due_date);
+    if (n < today) cols[0].T.push(t);
+    else { const w = Math.floor((n - monday) / 7); cols[Math.min(w, W) + 1].T.push(t); }
+  }
+  const max = Math.max(1, ...cols.map(c => c.T.length));
+  const step = max <= 5 ? 1 : max <= 10 ? 2 : max <= 25 ? 5 : 10;
+  const top = Math.ceil(max / step) * step;
+  const ticks = Array.from({ length: top / step + 1 }, (_, i) => i * step);
+  const H = 236, PL = 28, PB = 38, CW = 620, bw = (CW - PL) / cols.length;
+  const y = (n: number) => H - PB - (n / top) * (H - PB - 22);
+  const keys: StateKey[] = ['doing', 'rework', 'review', 'unknown', 'paused'];
+  const labels: Record<string, string> = { doing: 'Đang thực hiện', rework: 'Cần cập nhật', review: 'Chờ duyệt', unknown: 'Chưa xác định', paused: 'Tạm dừng' };
+
+  return (
+    <>
+      <div className="due-wrap"><svg viewBox={`0 0 ${CW} ${H}`} className="due" role="img" aria-label="Số việc chưa xong theo tuần đến hạn">
+        {ticks.map(tk => <g key={tk}><line x1={PL} x2={CW} y1={y(tk)} y2={y(tk)} className={tk ? 'grid-l' : 'base-l'} /><text x={PL - 6} y={y(tk) + 3.5} textAnchor="end" className="ax">{tk}</text></g>)}
+        {cols.map((c, i) => {
+          const x = PL + i * bw + bw * 0.22, w = bw * 0.56;
+          let acc = 0;
+          return (
+            <g key={i} className="col">
+              {c.past && c.T.length > 0 && <rect x={PL + i * bw + 2} y={6} width={bw - 4} height={H - PB - 6} rx="6" fill="var(--late)" opacity=".06" />}
+              {keys.map(k => {
+                const n = c.T.filter(t => state(t) === k).length;
+                if (!n) return null;
+                const y0 = y(acc), y1 = y(acc + n); acc += n;
+                return <rect key={k} x={x} y={y1} width={w} height={Math.max(y0 - y1 - 1, 1)} rx="3" fill={v(k)}><title>{`${c.l}: ${labels[k]} ${n}`}</title></rect>;
+              })}
+              {c.T.length > 0 && <text x={x + w / 2} y={y(c.T.length) - 5} textAnchor="middle" className="vl" fill={c.past ? 'var(--late)' : undefined}>{c.T.length}</text>}
+              <text x={x + w / 2} y={H - PB + 16} textAnchor="middle" className={`xl ${c.past ? 'past' : ''}`}>{c.l}</text>
+              <text x={x + w / 2} y={H - PB + 29} textAnchor="middle" className="ax">{c.s}</text>
+            </g>);
+        })}
+      </svg></div>
+      <div className="legend" style={{ marginTop: 6 }}>
+        {keys.map(k => <span key={k}><span className="dot" style={{ background: v(k) }} />{labels[k]}</span>)}
+        <span className="spacer" />
+        {noDue.length > 0 && <span>{noDue.length} việc chưa đặt hạn</span>}
       </div>
     </>
   );
