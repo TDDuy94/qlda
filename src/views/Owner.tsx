@@ -25,6 +25,8 @@ export function Owner({ me, reloadMe }: { me: MeInfo; reloadMe: () => Promise<vo
     onSave={v => run(() => api('POST', '/admin/projects', v), 'Đã tạo dự án. Bạn đang là người quản lý dự án này.').then(ok => ok && close())} />);
   const newAccount = () => ui.modal(close => <Form title="Tạo tài khoản quản lý" fields={[['name', 'Họ tên (trùng tên trong danh sách thành viên)'], ['username', 'Tên đăng nhập (chữ thường không dấu)'], ['password', 'Mật khẩu tạm (tối thiểu 10 ký tự)', 'password']]} close={close}
     onSave={v => run(() => api('POST', '/admin/accounts', v), 'Đã tạo tài khoản. Hãy gửi mật khẩu tạm riêng cho người đó.').then(ok => ok && close())} />);
+  const rename = (p: Overview['projects'][number]) => ui.modal(close => <Form title="Đổi tên dự án" fields={[['code', 'Mã dự án (VD: TD01)'], ['name', 'Tên dự án']]} initial={{ code: p.code, name: p.name }} close={close}
+    onSave={v => run(() => api('PATCH', `/admin/projects/${p.id}`, { code: v.code, name: v.name }), 'Đã đổi tên dự án').then(ok => ok && close())} />);
   const grant = (pid: number) => ui.modal(close => (
     <>
       <div className="mh">Cấp quyền người quản lý</div>
@@ -93,7 +95,7 @@ export function Owner({ me, reloadMe }: { me: MeInfo; reloadMe: () => Promise<vo
               <td><button className="linkbtn" style={{ fontWeight: 600 }} onClick={() => go(`/p/${p.id}/tong-quan`)}>{p.name}</button> <span className="sub">{p.code}</span></td>
               <td><span className="inline">{o.managers.filter(m => m.project_id === p.id).map(m => <Who key={m.person_id} id={m.person_id} name={m.name} />)}</span></td>
               <td className="num">{p.members}</td><td className="num">{p.tasks}</td>
-              <td><span className="row-actions"><button className="btn sm" onClick={() => grant(p.id)}>Người quản lý</button><button className="btn sm" onClick={() => importSheet(p.id)}>Nhập từ Google Sheet</button><button className="btn sm" onClick={() => importCsv(p.id)}>Nhập CSV</button></span></td>
+              <td><span className="row-actions"><button className="btn sm" onClick={() => rename(p)}>Đổi tên</button><button className="btn sm" onClick={() => grant(p.id)}>Người quản lý</button><button className="btn sm" onClick={() => importSheet(p.id)}>Nhập từ Google Sheet</button><button className="btn sm" onClick={() => importCsv(p.id)}>Nhập CSV</button></span></td>
             </tr>))}
         </tbody></table></div>
         <div className="sub" style={{ marginTop: 8, fontSize: 12 }}>Nhập từ Google Sheet: dán link tab Danh sách công việc (Sheet bật chia sẻ "Bất kỳ ai có đường liên kết"). Nếu không muốn mở chia sẻ: Tệp → Tải xuống → CSV rồi bấm Nhập CSV.</div>
@@ -123,8 +125,8 @@ export function Owner({ me, reloadMe }: { me: MeInfo; reloadMe: () => Promise<vo
   );
 }
 
-function Form({ title, fields, close, onSave }: { title: string; fields: [string, string, string?][]; close: () => void; onSave: (v: Record<string, string>) => void }) {
-  const [v, setV] = useState<Record<string, string>>({});
+function Form({ title, fields, close, onSave, initial = {} }: { title: string; fields: [string, string, string?][]; close: () => void; onSave: (v: Record<string, string>) => void; initial?: Record<string, string> }) {
+  const [v, setV] = useState<Record<string, string>>(initial);
   return (
     <form onSubmit={e => { e.preventDefault(); onSave(v); }}>
       <div className="mh">{title}</div>

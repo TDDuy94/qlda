@@ -50,10 +50,18 @@ admin.post('/projects', async c => {
 });
 
 admin.patch('/projects/:pid', async c => {
+  // Chỉ ghi các trường được gửi lên, để đổi tên không xóa mô tả hay trạng thái.
   const b = await c.req.json<Record<string, any>>();
-  const name = str(b.name), status = b.status === 'closed' ? 'closed' : 'active';
-  if (!name) fail(400, 'Nhập tên dự án');
-  await c.env.DB.prepare('UPDATE projects SET name = ?, description = ?, status = ? WHERE id = ?').bind(name, str(b.description, 2000), status, Number(c.req.param('pid'))).run();
+  const pid = Number(c.req.param('pid'));
+  const set: string[] = [], vals: unknown[] = [];
+  if ('name' in b) { const name = str(b.name); if (!name) fail(400, 'Nhập tên dự án'); set.push('name = ?'); vals.push(name); }
+  if ('code' in b) { const code = str(b.code, 30).toUpperCase(); if (!code) fail(400, 'Nhập mã dự án'); set.push('code = ?'); vals.push(code); }
+  if ('description' in b) { set.push('description = ?'); vals.push(str(b.description, 2000)); }
+  if ('status' in b) { set.push('status = ?'); vals.push(b.status === 'closed' ? 'closed' : 'active'); }
+  if (!set.length) return c.json({ ok: true });
+  const r = await c.env.DB.prepare(`UPDATE projects SET ${set.join(', ')} WHERE id = ?`).bind(...vals, pid).run()
+    .catch(() => fail(400, 'Mã dự án đã tồn tại'));
+  if (!r!.meta.changes) fail(404, 'Không tìm thấy dự án');
   return c.json({ ok: true });
 });
 
