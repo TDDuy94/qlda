@@ -16,7 +16,7 @@ const COLORS = ['#3a5bd9', '#1f8a5b', '#c2410c', '#7c3aed', '#0e7490', '#b7791f'
 const initials = (n: string) => n.split(' ').filter(Boolean).slice(-2).map(w => w[0]).join('').toUpperCase();
 
 export function Avatar({ id, name }: { id: number | null; name?: string }) {
-  if (!id || !name) return <span className="av" style={{ background: '#cfcec8' }}>?</span>;
+  if (!id || !name) return <span className="av" style={{ background: 'var(--line-strong)' }}>?</span>;
   return <span className="av" style={{ background: COLORS[(id - 1) % COLORS.length] }}>{initials(name)}</span>;
 }
 export function Who({ id, name }: { id: number | null; name?: string }) {
