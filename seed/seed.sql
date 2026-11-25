@@ -90,8 +90,8 @@ INSERT INTO tasks (id, project_id, parent_id, title, assignee_id, priority_id, s
 INSERT INTO task_events (task_id, field, old_value, new_value, actor_name, actor_kind) VALUES (22, 'created', NULL, 'Trần thạch cao khu lễ tân', 'Nhập dữ liệu thử', 'import');
 INSERT INTO tasks (id, project_id, parent_id, title, assignee_id, priority_id, status_id, review_id, review_note, start_date, due_date, blocker, intake_id, external_ref, created_by) VALUES (23, 2, NULL, 'Báo giá sơ bộ nội thất', NULL, 16, NULL, NULL, '', '2026-11-22', '2026-12-02', '', NULL, NULL, 'Dữ liệu thử');
 INSERT INTO task_events (task_id, field, old_value, new_value, actor_name, actor_kind) VALUES (23, 'created', NULL, 'Báo giá sơ bộ nội thất', 'Nhập dữ liệu thử', 'import');
-INSERT INTO accounts (person_id, username, password_hash, is_owner) VALUES (1, 'chuweb', 'pbkdf2$100000$Kd0zXZK1MP1RMUgO4KZx1A==$mqYvjI/jKYDO0wNlgpg7strTfzuNWnSoq9BRnSJbdgk=', 1);
-INSERT INTO accounts (person_id, username, password_hash, is_owner) VALUES (3, 'quanly-b', 'pbkdf2$100000$3P1r/RyB4RMDdveSnE2ASA==$6oF7FkJubOvqrY+61KNT+8EtH4O3xseqzVQaL7FvZCQ=', 0);
+INSERT INTO accounts (person_id, username, password_hash, is_owner) VALUES (1, 'chuweb', 'pbkdf2$100000$tK17N3o7B78QPwy2PKIQcA==$k+mr+98O6PwVxZu6oQw9rUq1CuuHk7RqdgtkT805xNs=', 1);
+INSERT INTO accounts (person_id, username, password_hash, is_owner) VALUES (3, 'quanly-b', 'pbkdf2$100000$6uG0NTU4/02mqerb5aMA0w==$PisWUQCRu1Q8iFzgdwkC7pv92aPCAhMGNDK72Y9MvAw=', 0);
 INSERT INTO feedback (kind, content, created_by, status) VALUES ('de_xuat', 'Cho phép sắp xếp danh sách công việc theo hạn hoàn thành.', 'Phạm Minh D', 'Đang xem xét');
 INSERT INTO feedback (kind, content, created_by, status) VALUES ('loi', 'Trên điện thoại, chữ trong ô Vướng mắc bị cắt khi dài.', 'Trần Thị B', 'Mới');
 PRAGMA foreign_keys = ON;

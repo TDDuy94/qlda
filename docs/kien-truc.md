@@ -47,4 +47,11 @@ Tiến độ dự án = việc gốc Hoàn thành / tổng việc gốc chưa l�
 
 ## Nhập từ Google Sheets
 
-Quản trị → Nhập CSV. Đọc file CSV của tab "Danh sách công việc", tìm dòng tiêu đề có cột "Tên công việc", ánh xạ theo tên cột. Mỗi dòng có `external_ref = <tên file>:<số dòng>`; nhập lại cùng file sẽ cập nhật thay vì tạo mới. Người phụ trách chưa có sẽ được thêm vào dự án; giá trị ngoài Danh mục để trống và có trong báo cáo.
+Có hai cách, cùng dùng một bộ đọc:
+
+- Quản trị → Nhập từ Google Sheet: dán link của tab "Danh sách công việc" (link có `gid=`). Sheet phải bật chia sẻ "Bất kỳ ai có đường liên kết" quyền Người xem. Máy chủ chỉ lấy mã Sheet và mã tab từ link rồi tải `docs.google.com/spreadsheets/d/<mã>/export?format=csv&gid=<tab>`, không gọi tới địa chỉ khác. `external_ref = gsheet:<mã Sheet>:<tab>:<số dòng>`. Giao diện nhớ link đã dùng cho từng dự án (localStorage) để lần sau bấm là nhập lại.
+- Quản trị → Nhập CSV: dùng khi không muốn mở chia sẻ Sheet.
+
+Nhập bằng link và bằng file CSV có `external_ref` khác nhau, nên đừng dùng cả hai cách cho cùng một Sheet (sẽ tạo việc trùng).
+
+Bộ đọc tìm dòng tiêu đề có cột "Tên công việc", ánh xạ theo tên cột. Với file CSV, mỗi dòng có `external_ref = <tên file>:<số dòng>`. Nhập lại cùng link hoặc cùng file sẽ cập nhật thay vì tạo mới. Người phụ trách chưa có sẽ được thêm vào dự án; giá trị ngoài Danh mục để trống và có trong báo cáo.

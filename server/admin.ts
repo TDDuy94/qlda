@@ -161,12 +161,35 @@ function sheetDate(s: string): string | null {
 }
 
 admin.post('/projects/:pid/import', async c => {
-  const pid = Number(c.req.param('pid'));
   const b = await c.req.json<Record<string, any>>();
-  const source = str(b.source, 200) || 'sheet';
-  const rows = parseCsv(String(b.csv ?? ''));
+  return c.json(await importRows(c, Number(c.req.param('pid')), String(b.csv ?? ''), str(b.source, 200) || 'sheet'));
+});
+
+// Nhập thẳng từ link Google Sheet. Sheet phải bật chia sẻ "Bất kỳ ai có đường liên kết đều xem được".
+// Chỉ lấy mã Sheet và mã tab từ link rồi tự dựng địa chỉ xuất CSV của Google, không gọi tới địa chỉ người dùng nhập.
+export function parseSheetUrl(url: string): { id: string; gid: string } | null {
+  const m = url.match(/docs\.google\.com\/spreadsheets\/d\/([a-zA-Z0-9_-]{20,})/);
+  if (!m) return null;
+  const g = url.match(/[#?&]gid=(\d+)/);
+  return { id: m[1], gid: g ? g[1] : '0' };
+}
+
+admin.post('/projects/:pid/import-sheet', async c => {
+  const b = await c.req.json<Record<string, any>>();
+  const s = parseSheetUrl(String(b.url ?? ''));
+  if (!s) fail(400, 'Link không phải Google Sheet. Hãy mở tab Danh sách công việc rồi sao chép link trên thanh địa chỉ.');
+  const res = await fetch(`https://docs.google.com/spreadsheets/d/${s!.id}/export?format=csv&gid=${s!.gid}`, { redirect: 'follow' });
+  const type = res.headers.get('content-type') ?? '';
+  if (!res.ok || !type.includes('text/csv')) {
+    fail(400, res.status === 404 ? 'Không tìm thấy Sheet hoặc tab trong link.' : 'Không đọc được Sheet. Hãy bật chia sẻ "Bất kỳ ai có đường liên kết" ở quyền Người xem rồi thử lại.');
+  }
+  return c.json(await importRows(c, Number(c.req.param('pid')), await res.text(), `gsheet:${s!.id}:${s!.gid}`));
+});
+
+async function importRows(c: C, pid: number, csv: string, source: string) {
+  const rows = parseCsv(csv);
   const headerIdx = rows.findIndex(r => r.some(x => x.trim() === 'Tên công việc'));
-  if (headerIdx < 0) fail(400, 'Không thấy dòng tiêu đề có cột "Tên công việc". Hãy tải tab Danh sách công việc dưới dạng CSV.');
+  if (headerIdx < 0) fail(400, 'Không thấy dòng tiêu đề có cột "Tên công việc". Hãy dùng tab Danh sách công việc (link phải mở đúng tab đó).');
   const H = rows[headerIdx].map(x => x.trim());
   const col = (name: string) => H.indexOf(name);
   const C = { title: col('Tên công việc'), a: col('Người phụ trách'), pr: col('Mức ưu tiên'), st: col('Trạng thái'), rv: col('Trạng thái người kiểm'), s: col('Ngày bắt đầu'), due: col('Hạn hoàn thành'), note: col('Lưu ý') };
@@ -212,5 +235,5 @@ admin.post('/projects/:pid/import', async c => {
       report.created++;
     }
   }
-  return c.json(report);
-});
+  return report;
+}

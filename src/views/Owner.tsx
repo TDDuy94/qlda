@@ -40,14 +40,33 @@ export function Owner({ me, reloadMe }: { me: MeInfo; reloadMe: () => Promise<vo
       <div className="mf"><button className="btn" onClick={close}>Đóng</button></div>
     </>
   ));
+  type ImportReport = { read: number; created: number; updated: number; skipped: number; newMembers: string[]; warnings: string[] };
+  const importSheet = async (pid: number) => {
+    const key = `qlda_sheet_${pid}`;
+    const url = await ui.ask('Nhập từ Google Sheet', {
+      label: 'Mở tab "Danh sách công việc" trong Google Sheets, sao chép link trên thanh địa chỉ rồi dán vào đây. Sheet cần bật chia sẻ "Bất kỳ ai có đường liên kết" ở quyền Người xem.',
+      initial: localStorage.getItem(key) ?? '',
+    });
+    if (!url?.trim()) return;
+    try {
+      const r = await api<ImportReport>('POST', `/admin/projects/${pid}/import-sheet`, { url: url.trim() });
+      localStorage.setItem(key, url.trim());
+      await load(); showReport(r);
+    } catch (e) { ui.toast((e as Error).message); }
+  };
   const importCsv = (pid: number) => {
     const input = document.createElement('input');
     input.type = 'file'; input.accept = '.csv,text/csv';
     input.onchange = async () => {
       const file = input.files?.[0]; if (!file) return;
       try {
-        const r = await api<{ read: number; created: number; updated: number; skipped: number; newMembers: string[]; warnings: string[] }>('POST', `/admin/projects/${pid}/import`, { csv: await file.text(), source: file.name.replace(/\.csv$/i, '') });
-        await load();
+        const r = await api<ImportReport>('POST', `/admin/projects/${pid}/import`, { csv: await file.text(), source: file.name.replace(/\.csv$/i, '') });
+        await load(); showReport(r);
+      } catch (e) { ui.toast((e as Error).message); }
+    };
+    input.click();
+  };
+  const showReport = (r: ImportReport) => {
         ui.modal(close => (
           <>
             <div className="mh">Kết quả nhập từ Google Sheets</div>
@@ -55,14 +74,11 @@ export function Owner({ me, reloadMe }: { me: MeInfo; reloadMe: () => Promise<vo
               <p>Đọc {r.read} dòng: tạo mới {r.created}, cập nhật {r.updated}{r.skipped ? `, bỏ qua ${r.skipped} dòng không có tên việc` : ''}.</p>
               {r.newMembers.length > 0 && <p>Thêm thành viên: {r.newMembers.join(', ')}.</p>}
               {r.warnings.length > 0 && <><b>Cần kiểm tra ({r.warnings.length}):</b><ul style={{ maxHeight: 240, overflow: 'auto', paddingLeft: 18 }}>{r.warnings.map((w, i) => <li key={i} style={{ fontSize: 13 }}>{w}</li>)}</ul></>}
-              <p className="sub">Nhập lại cùng file sẽ cập nhật các dòng cũ, không tạo bản ghi trùng.</p>
+              <p className="sub">Nhập lại cùng Sheet (hoặc cùng file) sẽ cập nhật các dòng cũ, không tạo bản ghi trùng.</p>
             </div>
             <div className="mf"><button className="btn primary" onClick={close}>Đóng</button></div>
           </>
         ));
-      } catch (e) { ui.toast((e as Error).message); }
-    };
-    input.click();
   };
 
   return (
@@ -77,10 +93,10 @@ export function Owner({ me, reloadMe }: { me: MeInfo; reloadMe: () => Promise<vo
               <td><button className="linkbtn" style={{ fontWeight: 600 }} onClick={() => go(`/p/${p.id}/tong-quan`)}>{p.name}</button> <span className="sub">{p.code}</span></td>
               <td><span className="inline">{o.managers.filter(m => m.project_id === p.id).map(m => <Who key={m.person_id} id={m.person_id} name={m.name} />)}</span></td>
               <td className="num">{p.members}</td><td className="num">{p.tasks}</td>
-              <td><span className="row-actions"><button className="btn sm" onClick={() => grant(p.id)}>Người quản lý</button><button className="btn sm" onClick={() => importCsv(p.id)}>Nhập CSV</button></span></td>
+              <td><span className="row-actions"><button className="btn sm" onClick={() => grant(p.id)}>Người quản lý</button><button className="btn sm" onClick={() => importSheet(p.id)}>Nhập từ Google Sheet</button><button className="btn sm" onClick={() => importCsv(p.id)}>Nhập CSV</button></span></td>
             </tr>))}
         </tbody></table></div>
-        <div className="sub" style={{ marginTop: 8, fontSize: 12 }}>Nhập CSV: trong Google Sheets mở tab Danh sách công việc, chọn Tệp → Tải xuống → CSV, rồi chọn file đó.</div>
+        <div className="sub" style={{ marginTop: 8, fontSize: 12 }}>Nhập từ Google Sheet: dán link tab Danh sách công việc (Sheet bật chia sẻ "Bất kỳ ai có đường liên kết"). Nếu không muốn mở chia sẻ: Tệp → Tải xuống → CSV rồi bấm Nhập CSV.</div>
       </div>
 
       <div className="grid two" style={{ marginTop: 14 }}>
