@@ -263,3 +263,8 @@ nav.tabs button:hover{color:#fff}
 nav.tabs button.on{color:#fff;border-bottom-color:#fff}
 nav.tabs .count{background:rgba(255,255,255,.14);color:#fff}
 nav.tabs .count.hot{background:var(--late);color:#fff}
+.due .due-line{fill:none;stroke:var(--accent);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
+.due .due-area{fill:var(--accent);opacity:.08}
+.due .due-link{fill:none;stroke:var(--line-strong);stroke-width:2;stroke-dasharray:4 4}
+.due .pt:hover circle{r:6.5}
+.due .pt:hover rect{fill:var(--accent);fill-opacity:.04}

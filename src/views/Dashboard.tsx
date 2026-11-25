@@ -108,7 +108,7 @@ export function Dashboard() {
       <div className="grid split">
         <div className="card pad">
           <div className="ch">
-            <div><h2>Lịch đến hạn của việc chưa xong</h2><div className="sub">Số việc theo tuần đến hạn, tô màu theo trạng thái</div></div>
+            <div><h2>Lịch đến hạn của việc chưa xong</h2><div className="sub">Số việc chưa xong đến hạn trong từng tuần</div></div>
           </div>
           <DueChart R={R.filter(t => st.get(t.id) !== 'done')} state={t => st.get(t.id)!} monday={monday} today={today} />
         </div>
@@ -235,7 +235,7 @@ function Donut({ parts, total, pct }: { parts: { k: StateKey; n: number }[]; tot
   );
 }
 
-// Cột chồng theo tuần đến hạn: "Đã qua hạn", 6 tuần từ tuần này, "Sau đó". Việc không có hạn ghi riêng.
+// Biểu đồ đường theo tuần đến hạn: "Đã qua hạn", 6 tuần từ tuần này, "Sau đó". Việc không có hạn ghi riêng.
 function DueChart({ R, state, monday, today }: { R: Task[]; state: (t: Task) => StateKey; monday: number; today: number }) {
   const W = 6;
   const cols: { l: string; s: string; T: Task[]; past?: boolean }[] = [
@@ -258,31 +258,38 @@ function DueChart({ R, state, monday, today }: { R: Task[]; state: (t: Task) => 
   const y = (n: number) => H - PB - (n / top) * (H - PB - 22);
   const keys: StateKey[] = ['doing', 'rework', 'review', 'unknown', 'paused'];
   const labels: Record<string, string> = { doing: 'Đang thực hiện', rework: 'Cần cập nhật', review: 'Chờ duyệt', unknown: 'Chưa xác định', paused: 'Tạm dừng' };
+  const pts = cols.map((c, i) => ({ x: PL + i * bw + bw / 2, y: y(c.T.length) }));
+  // Đường chỉ nối các tuần tới (từ "Tuần này"), điểm "Đã qua hạn" nối bằng nét đứt.
+  const fut = pts.slice(1);
+  const line = fut.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+  const area = `${line} L${fut[fut.length - 1].x.toFixed(1)},${y(0)} L${fut[0].x.toFixed(1)},${y(0)} Z`;
 
   return (
     <>
       <div className="due-wrap"><svg viewBox={`0 0 ${CW} ${H}`} className="due" role="img" aria-label="Số việc chưa xong theo tuần đến hạn">
         {ticks.map(tk => <g key={tk}><line x1={PL} x2={CW} y1={y(tk)} y2={y(tk)} className={tk ? 'grid-l' : 'base-l'} /><text x={PL - 6} y={y(tk) + 3.5} textAnchor="end" className="ax">{tk}</text></g>)}
+        {/* Vùng "Đã qua hạn" tách khỏi đường các tuần tới bằng nền đỏ nhạt và nét đứt */}
+        <rect x={PL + 2} y={6} width={bw - 4} height={H - PB - 6} rx="6" fill="var(--late)" opacity=".06" />
+        {pts.length > 1 && <path d={`M${pts[0].x},${pts[0].y} L${pts[1].x},${pts[1].y}`} className="due-link" />}
+        <path d={area} className="due-area" />
+        <path d={line} className="due-line" />
         {cols.map((c, i) => {
-          const x = PL + i * bw + bw * 0.22, w = bw * 0.56;
-          let acc = 0;
+          const p = pts[i];
+          const tip = `${c.l} (${c.s}): ${c.T.length} việc` + keys.map(k => { const n = c.T.filter(t => state(t) === k).length; return n ? `\n· ${labels[k]}: ${n}` : ''; }).join('');
           return (
-            <g key={i} className="col">
-              {c.past && c.T.length > 0 && <rect x={PL + i * bw + 2} y={6} width={bw - 4} height={H - PB - 6} rx="6" fill="var(--late)" opacity=".06" />}
-              {keys.map(k => {
-                const n = c.T.filter(t => state(t) === k).length;
-                if (!n) return null;
-                const y0 = y(acc), y1 = y(acc + n); acc += n;
-                return <rect key={k} x={x} y={y1} width={w} height={Math.max(y0 - y1 - 1, 1)} rx="3" fill={v(k)}><title>{`${c.l}: ${labels[k]} ${n}`}</title></rect>;
-              })}
-              {c.T.length > 0 && <text x={x + w / 2} y={y(c.T.length) - 5} textAnchor="middle" className="vl" fill={c.past ? 'var(--late)' : undefined}>{c.T.length}</text>}
-              <text x={x + w / 2} y={H - PB + 16} textAnchor="middle" className={`xl ${c.past ? 'past' : ''}`}>{c.l}</text>
-              <text x={x + w / 2} y={H - PB + 29} textAnchor="middle" className="ax">{c.s}</text>
+            <g key={i} className="pt">
+              <rect x={PL + i * bw} y={0} width={bw} height={H - PB} fill="transparent"><title>{tip}</title></rect>
+              <circle cx={p.x} cy={p.y} r={c.T.length ? 5 : 3.5} fill="var(--surface)" stroke={c.past ? 'var(--late)' : 'var(--accent)'} strokeWidth="2.5" pointerEvents="none" />
+              {c.T.length > 0 && <text x={p.x} y={p.y - 11} textAnchor="middle" className="vl" fill={c.past ? 'var(--late)' : undefined} pointerEvents="none">{c.T.length}</text>}
+              <text x={p.x} y={H - PB + 16} textAnchor="middle" className={`xl ${c.past ? 'past' : ''}`}>{c.l}</text>
+              <text x={p.x} y={H - PB + 29} textAnchor="middle" className="ax">{c.s}</text>
             </g>);
         })}
       </svg></div>
       <div className="legend" style={{ marginTop: 6 }}>
-        {keys.map(k => <span key={k}><span className="dot" style={{ background: v(k) }} />{labels[k]}</span>)}
+        <span><span className="dot" style={{ background: 'var(--late)' }} />Đã qua hạn, chưa xong</span>
+        <span><span className="dot" style={{ background: 'var(--accent)' }} />Đến hạn theo tuần</span>
+        <span className="sub" style={{ fontSize: 12 }}>Rê chuột vào điểm để xem theo trạng thái</span>
         <span className="spacer" />
         {noDue.length > 0 && <span>{noDue.length} việc chưa đặt hạn</span>}
       </div>
