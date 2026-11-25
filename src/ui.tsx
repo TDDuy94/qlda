@@ -27,6 +27,25 @@ export function Warn({ t, L }: { t: Task; L: Logic }) {
   return <span className={`warn ${w.c}`}>{w.l}</span>;
 }
 
+// Link web thì bấm mở được. Đường dẫn thư mục trên server công ty (\\server\..., Z:\...) trình duyệt
+// không cho mở từ trang web, nên hiện kèm nút sao chép để dán vào File Explorer.
+export function LinkOrPath({ v }: { v: string }) {
+  const ui = useUi();
+  if (/^https?:\/\//i.test(v)) return <a href={v} target="_blank" rel="noreferrer noopener" style={{ wordBreak: 'break-all' }}>{v}</a>;
+  const copy = async () => {
+    let ok = await navigator.clipboard?.writeText(v).then(() => true, () => false);
+    if (!ok) { // Dự phòng khi trình duyệt chặn Clipboard API
+      const ta = document.createElement('textarea'); ta.value = v; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select(); ok = document.execCommand('copy'); ta.remove();
+    }
+    ui.toast(ok ? 'Đã sao chép, dán vào File Explorer để mở' : 'Không sao chép được, hãy bôi đen đường dẫn để chép');
+  };
+  return <span className="inline" style={{ gap: 6, alignItems: 'center' }}>
+    <code style={{ wordBreak: 'break-all' }} title="Đường dẫn thư mục trên server công ty">{v}</code>
+    <button type="button" className="btn sm" onClick={copy}>Sao chép</button>
+  </span>;
+}
+
 // ---------- Thông báo nhanh và hộp thoại ----------
 type UiCtx = {
   toast: (m: string) => void;

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { useP } from '../project';
-import { useUi, Pill, Prio, Who, Avatar, Warn } from '../ui';
+import { useUi, Pill, Prio, Who, Avatar, Warn, LinkOrPath } from '../ui';
 import { fmtDate, fmtTime } from '../logic';
 import { INTAKE_KINDS } from '../../shared/defaults';
 import type { Task, TaskEvent } from '../types';
@@ -108,10 +108,10 @@ export function TaskDrawer() {
           {intake && <div className="block"><h3>Từ mục tiếp nhận</h3><div className="note"><span className="tag">{INTAKE_KINDS[intake.kind]}</span> {intake.sender} · {intake.zalo_group}{'\n'}{intake.content}</div></div>}
           <div className="block">
             <h3><span>Tài liệu liên quan</span><button className="btn sm" onClick={async () => {
-              const u = await ui.ask('Dán link tài liệu', { placeholder: 'https://drive.google.com/…' });
+              const u = await ui.ask('Dán link hoặc đường dẫn thư mục server', { placeholder: 'https://… hoặc \\\\server\\DuAn\\…' });
               if (u) save({ links: [...t.links, u] }, 'Đã thêm link');
             }}>＋ Dán link</button></h3>
-            {t.links.map((l, i) => <div key={i} className="inline" style={{ justifyContent: 'space-between' }}><a href={/^https?:\/\//.test(l) ? l : undefined} target="_blank" rel="noreferrer noopener" style={{ wordBreak: 'break-all' }}>{l}</a><button className="btn sm" onClick={() => save({ links: t.links.filter((_, j) => j !== i) })}>Bỏ</button></div>)}
+            {t.links.map((l, i) => <div key={i} className="inline" style={{ justifyContent: 'space-between' }}><LinkOrPath v={l} /><button className="btn sm" onClick={() => save({ links: t.links.filter((_, j) => j !== i) })}>Bỏ</button></div>)}
             {!t.links.length && <div className="sub">Chưa có link (file đính kèm sẽ có ở giai đoạn 3).</div>}
           </div>
           <div className="block"><h3>Lịch sử</h3>

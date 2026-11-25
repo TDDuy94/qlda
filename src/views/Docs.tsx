@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api } from '../api';
 import { useP } from '../project';
-import { useUi } from '../ui';
+import { LinkOrPath, useUi } from '../ui';
 import type { Doc } from '../types';
 
 export function Docs() {
@@ -27,7 +27,7 @@ export function Docs() {
         <div className="section-title"><span>{title}</span>{edit && <button className="btn sm" onClick={() => form(kind)}>＋ Thêm</button>}</div>
         {arr.map(d => (
           <div key={d.id} className="item" style={{ cursor: 'default' }}>
-            <div className="grow"><div style={{ whiteSpace: 'pre-wrap' }}>{d.content}</div>{d.url && <div className="m"><a href={/^https?:\/\//.test(d.url) ? d.url : undefined} target="_blank" rel="noreferrer noopener" style={{ wordBreak: 'break-all' }}>{d.url}</a></div>}</div>
+            <div className="grow"><div style={{ whiteSpace: 'pre-wrap' }}>{d.content}</div>{d.url && <div className="m"><LinkOrPath v={d.url} /></div>}</div>
             {edit && <span className="row-actions"><button className="btn sm" onClick={() => form(kind, d)}>Sửa</button><button className="btn sm" onClick={() => del(d)}>Xóa</button></span>}
           </div>))}
         {!arr.length && <div className="empty">Chưa có nội dung.</div>}
@@ -49,7 +49,7 @@ function DocForm({ kind, d, close, onSave }: { kind: Doc['kind']; d?: Doc; close
       <div className="mh">{d ? 'Sửa' : 'Thêm'} {kind === 'info' ? 'thông tin dự án' : 'quy ước'}</div>
       <div className="mb">
         <label className="f">Nội dung</label><textarea className="input" autoFocus value={content} onChange={e => setContent(e.target.value)} />
-        <label className="f">{kind === 'info' ? 'Đường dẫn' : 'Hình ảnh (link Google Drive hoặc link ảnh)'}</label><input className="input" value={url} onChange={e => setUrl(e.target.value)} placeholder="https://…" />
+        <label className="f">Đường dẫn thư mục trên server công ty</label><input className="input" value={url} onChange={e => setUrl(e.target.value)} placeholder="VD: \\server\DuAn\TD01\03_Ho so thiet ke" />
       </div>
       <div className="mf"><button type="button" className="btn" onClick={close}>Hủy</button><button className="btn primary" disabled={!content.trim()}>Lưu</button></div>
     </form>
