@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useP } from '../project';
-import { useUi, Pill, Prio, Who, Warn } from '../ui';
-import { fmtDate, type Logic } from '../logic';
-import type { Task } from '../types';
+import { useUi, Warn, tone } from '../ui';
+import type { Logic } from '../logic';
+import type { Cat, Task } from '../types';
 import { TaskForm } from './TaskForm';
 
 const FILTERS: [string, string, (t: Task, L: Logic) => boolean][] = [
@@ -30,6 +30,67 @@ export function ClaimButton({ t }: { t: Task }) {
   }}>Nhận việc</button>;
 }
 
+// Một dòng của bảng, cột giống Google Sheet. Các ô chọn sửa ngay tại chỗ; bấm tên việc để mở chi tiết.
+// Trạng thái người kiểm chỉ người quản lý đổi được (máy chủ cũng kiểm tra).
+const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
+const num = (v: string) => (v ? Number(v) : null);
+
+function Row({ t, sub, nested }: { t: Task; sub?: boolean; nested: boolean }) {
+  const P = useP(); const ui = useUi(); const { L } = P;
+  const cats = P.d.categories;
+  const of = (k: Cat['kind']) => cats.filter(c => c.kind === k);
+  const byId = (id: number | null) => cats.find(c => c.id === id);
+  const save = (c: Partial<Task>) => P.saveTask(t, c, 'Đã lưu');
+  const K = nested && !sub ? P.kids(t) : [];
+  const dn = K.filter(x => L.state(x) === 'done').length;
+  const sel = (id: number | null) => `cell s-${id ? tone(byId(id), cats) : 'none'}`;
+  const setReview = async (v: string) => {
+    const c = byId(num(v));
+    if (c?.meaning === 'rework') {
+      const r = await ui.ask('Cần cập nhật tiếp', { label: 'Lý do (người phụ trách sẽ thấy)', multiline: true });
+      if (r) save({ review_id: c.id, review_note: r });
+    } else save({ review_id: c?.id ?? null });
+  };
+  return (
+    <>
+      <tr className={`row ${sub ? 'sub-row' : ''}`} onClick={() => P.openTask(t.id)}>
+        <td className="title-cell">{t.title}{t.parent_id && !sub ? <small>việc con của: {P.tasks.find(x => x.id === t.parent_id)?.title}</small> : null}
+          {K.length > 0 && <small>{dn}/{K.length} việc con xong</small>}
+          {t.blocker && <small style={{ color: 'var(--rework)' }}>⚑ {t.blocker}</small>}</td>
+        <td onClick={stop}>
+          <select className="cell" value={t.assignee_id ?? ''} onChange={e => save({ assignee_id: num(e.target.value) })}>
+            <option value="">Chưa có người nhận</option>
+            {P.d.members.filter(m => m.active || m.id === t.assignee_id).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+          </select>
+          {!t.assignee_id && <ClaimButton t={t} />}
+        </td>
+        <td onClick={stop}><select className={sel(t.priority_id)} value={t.priority_id ?? ''} onChange={e => save({ priority_id: num(e.target.value) })}>
+          <option value="">Chưa có</option>{of('priority').map(c => <option key={c.id} value={c.id}>{c.value}</option>)}</select></td>
+        <td onClick={stop}><select className={sel(t.status_id)} value={t.status_id ?? ''} onChange={e => save({ status_id: num(e.target.value) })}>
+          <option value="">Chưa xác định</option>{of('status').map(c => <option key={c.id} value={c.id}>{c.value}</option>)}</select></td>
+        <td onClick={stop}>{P.isMgr
+          ? <select className={sel(t.review_id)} value={t.review_id ?? ''} onChange={e => setReview(e.target.value)}>
+              <option value="">Chưa kiểm</option>{of('review').map(c => <option key={c.id} value={c.id}>{c.value}</option>)}</select>
+          : <span className={`cell ro ${sel(t.review_id)}`} title="Chỉ người quản lý dự án đổi được">{L.value(t.review_id) || 'Chưa kiểm'}</span>}</td>
+        <td onClick={stop}><input className="cell" type="date" value={t.start_date ?? ''} onChange={e => save({ start_date: e.target.value || null })} /></td>
+        <td onClick={stop}><input className="cell" type="date" value={t.due_date ?? ''} onChange={e => save({ due_date: e.target.value || null })} /></td>
+        <td><Warn t={t} L={L} /></td>
+        <td onClick={stop}><NoteCell t={t} /></td>
+      </tr>
+      {K.map(k => <Row key={k.id} t={k} sub nested={nested} />)}
+    </>
+  );
+}
+
+function NoteCell({ t }: { t: Task }) {
+  const P = useP();
+  const [v, setV] = useState(t.note);
+  useEffect(() => setV(t.note), [t.note]);
+  const commit = () => { if (v !== t.note) P.saveTask(t, { note: v }, 'Đã lưu'); };
+  return <input className="cell note" value={v} placeholder="—" onChange={e => setV(e.target.value)} onBlur={commit}
+    onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setV(t.note); }} />;
+}
+
 export function Tasks() {
   const P = useP(); const ui = useUi(); const { L } = P;
   const initial = new URLSearchParams(location.hash.split('?')[1] || '').get('loc') || 'all';
@@ -44,24 +105,6 @@ export function Tasks() {
   const list = base.filter(t => fn(t, L) && (who === 'all' || t.assignee_id === Number(who)) && (!q || t.title.toLowerCase().includes(q.toLowerCase())))
     .sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
   const nested = filter !== 'review';
-
-  const Row = ({ t, sub }: { t: Task; sub?: boolean }) => {
-    const K = nested && !sub ? P.kids(t) : [];
-    const dn = K.filter(x => L.state(x) === 'done').length;
-    return (
-      <>
-        <tr className={`row ${sub ? 'sub-row' : ''}`} onClick={() => P.openTask(t.id)}>
-          <td className="title-cell">{t.title}{t.parent_id && !sub ? <small>việc con của: {P.tasks.find(x => x.id === t.parent_id)?.title}</small> : null}
-            {K.length > 0 && <small>{dn}/{K.length} việc con xong</small>}
-            {t.blocker && <small style={{ color: 'var(--rework)' }}>⚑ {t.blocker}</small>}</td>
-          <td>{t.assignee_id ? <Who id={t.assignee_id} name={P.name(t.assignee_id)} /> : <ClaimButton t={t} />}</td>
-          <td><Prio v={L.value(t.priority_id)} /></td><td><Pill t={t} L={L} /></td>
-          <td className="warn ok">{fmtDate(t.due_date)}</td><td><Warn t={t} L={L} /></td>
-        </tr>
-        {K.map(k => <Row key={k.id} t={k} sub />)}
-      </>
-    );
-  };
 
   return (
     <>
@@ -85,9 +128,9 @@ export function Tasks() {
       </div>
       <div className="card" style={{ overflow: 'auto' }}>
         <table><tbody>
-          <tr><th>Tên công việc</th><th>Người phụ trách</th><th>Ưu tiên</th><th>Trạng thái</th><th>Hạn</th><th>Cảnh báo</th></tr>
-          {list.map(t => <Row key={t.id} t={t} />)}
-          {!list.length && <tr><td colSpan={6} className="empty">Không có việc nào khớp bộ lọc.</td></tr>}
+          <tr><th>Tên công việc</th><th>Người phụ trách</th><th>Mức ưu tiên</th><th>Trạng thái</th><th>Trạng thái người kiểm</th><th>Ngày bắt đầu</th><th>Hạn hoàn thành</th><th>Cảnh báo</th><th>Lưu ý</th></tr>
+          {list.map(t => <Row key={t.id} t={t} nested={nested} />)}
+          {!list.length && <tr><td colSpan={9} className="empty">Không có việc nào khớp bộ lọc.</td></tr>}
         </tbody></table>
       </div>
     </>

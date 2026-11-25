@@ -1,17 +1,11 @@
 import { useState } from 'react';
 import { api } from '../api';
 import { useP } from '../project';
-import { useUi, Who } from '../ui';
+import { tone, useUi, Who } from '../ui';
 import type { Cat } from '../types';
 
 const KIND_LABEL: Record<Cat['kind'], string> = { status: 'Trạng thái', priority: 'Mức ưu tiên', review: 'Trạng thái người kiểm' };
 const MEANING: Record<string, string> = { doing: 'đang làm', done: 'hoàn thành', paused: 'tạm dừng', rework: 'cần cập nhật' };
-// Màu theo mức độ. Trạng thái và người kiểm theo ý nghĩa tính tiến độ; mức ưu tiên theo thứ tự (mục đầu là gấp nhất).
-const PRIO_TONE = ['late', 'rework', 'review'];
-function tone(c: Cat, cats: Cat[]) {
-  if (c.kind === 'priority') return PRIO_TONE[cats.filter(x => x.kind === 'priority').indexOf(c)] ?? 'paused';
-  return ['doing', 'done', 'paused', 'rework'].includes(c.meaning) ? c.meaning : 'unknown';
-}
 
 // Màn hình quản lý của người quản lý dự án.
 export function ProjectAdmin() {

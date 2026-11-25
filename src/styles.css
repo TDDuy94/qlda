@@ -166,3 +166,16 @@ textarea.input{min-height:110px;resize:vertical}
 .loading{padding:40px;text-align:center;color:var(--muted)}
 .drawer .fields select.input,.drawer .fields input.input{padding:5px 8px}
 .ev .diff{color:var(--muted)}
+/* Ô sửa ngay trong bảng Công việc (giống ô chọn của Google Sheet) */
+select.cell,input.cell,span.cell{font:inherit;font-size:12.5px;border:1px solid transparent;border-radius:7px;padding:3px 6px;max-width:170px}
+input.cell,.cell.s-none{background-color:transparent}
+select.cell{cursor:pointer;font-weight:500}
+select.cell:hover,input.cell:hover{border-color:var(--line)}
+input.cell:hover,select.cell.s-none:hover{background-color:var(--surface)}
+select.cell:focus,input.cell:focus{outline:none;border-color:var(--accent);background-color:var(--surface)}
+.title-cell{min-width:200px}
+td:has(> .cell){white-space:nowrap}
+input.cell[type=date]{width:128px;color:var(--muted)}
+input.cell.note{width:160px}
+span.cell.ro{display:inline-block;cursor:default;font-weight:500}
+td .btn.accent.sm{margin-top:4px}

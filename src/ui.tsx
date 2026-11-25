@@ -1,6 +1,15 @@
 // Thành phần giao diện dùng chung.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { Task } from './types';
+import type { Cat, Task } from './types';
+
+// Màu theo mức độ (class s-<tone>). Trạng thái và người kiểm theo ý nghĩa tính tiến độ;
+// mức ưu tiên theo thứ tự trong danh mục (mục đầu là gấp nhất).
+const PRIO_TONE = ['late', 'rework', 'review'];
+export function tone(c: Cat | undefined, cats: Cat[]) {
+  if (!c) return 'unknown';
+  if (c.kind === 'priority') return PRIO_TONE[cats.filter(x => x.kind === 'priority').indexOf(c)] ?? 'paused';
+  return ['doing', 'done', 'paused', 'rework'].includes(c.meaning) ? c.meaning : 'unknown';
+}
 import { STATE_LABEL, type Logic } from './logic';
 
 const COLORS = ['#3a5bd9', '#1f8a5b', '#c2410c', '#7c3aed', '#0e7490', '#b7791f', '#be185d'];
