@@ -8,5 +8,5 @@ compatibility_date = "2026-11-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "qlda"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "d4d8c8c8-20b9-4b8b-b34e-69d22f94cdce"
 migrations_dir = "migrations"

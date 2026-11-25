@@ -51,4 +51,6 @@ docs/           Tài liệu bàn giao
 
 ## Triển khai lên Cloudflare
 
+Địa chỉ web thật: https://qlda-28d.pages.dev
+
 Xem [`docs/trien-khai.md`](docs/trien-khai.md).

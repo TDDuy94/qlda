@@ -2,6 +2,10 @@
 
 Các bước dưới đây cần tài khoản Cloudflare và GitHub của chủ web. Những bước đăng ký, đăng nhập và nhập mật khẩu do chủ web tự làm.
 
+Bản đang chạy: `https://qlda-28d.pages.dev` (tên `qlda` đã có người dùng nên Cloudflare thêm hậu tố `-28d`), D1 `qlda` ở vùng APAC. Bước 1 đến 4 và bước 7 đã làm ngày 25/11/2026.
+
+Nếu PowerShell báo `npx.ps1 cannot be loaded` (máy chặn chạy script), gõ `npx.cmd` thay cho `npx`.
+
 ## Lần đầu
 
 1. Đăng nhập Cloudflare trên máy:
