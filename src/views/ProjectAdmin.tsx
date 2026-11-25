@@ -61,7 +61,8 @@ export function ProjectAdmin() {
             <tr key={m.id} style={{ opacity: m.active ? 1 : 0.5 }}>
               <td><Who id={m.id} name={m.name} /></td>
               <td>{m.role === 'manager' ? <span className="tag kh">Quản lý</span> : <span className="tag">Thành viên</span>}{!m.active && <span className="tag" style={{ marginLeft: 4 }}>Đã ngừng</span>}</td>
-              <td className="num">{(m.role !== 'manager' || P.d.level === 'owner') && <button className="btn sm" onClick={() => run(() => api('PATCH', `/p/${pid}/members/${m.id}`, { active: !m.active }), m.active ? 'Đã ngừng thành viên' : 'Đã thêm lại')}>{m.active ? 'Ngừng' : 'Thêm lại'}</button>}</td>
+              <td className="num">{(m.role !== 'manager' || P.d.level === 'owner') && <button className="btn sm" onClick={() => run(() => api('PATCH', `/p/${pid}/members/${m.id}`, { active: !m.active }), m.active ? 'Đã ngừng thành viên' : 'Đã thêm lại')}>{m.active ? 'Ngừng' : 'Thêm lại'}</button>}
+                {m.role !== 'manager' && <button className="btn sm" style={{ marginLeft: 6 }} title="Chỉ xóa được người chưa từng được giao việc trong dự án" onClick={() => confirm(`Xóa ${m.name} khỏi dự án? Chỉ xóa được khi người này chưa từng được giao việc.`) && run(() => api('DELETE', `/p/${pid}/members/${m.id}`, {}), 'Đã xóa ' + m.name)}>Xóa</button>}</td>
             </tr>))}</tbody></table>
           <form className="inline" style={{ marginTop: 10 }} onSubmit={e => { e.preventDefault(); if (newName.trim()) run(() => api('POST', `/p/${pid}/members`, { name: newName }), 'Đã thêm ' + newName).then(() => setNewName('')); }}>
             <input className="input" style={{ flex: 1 }} placeholder="Họ tên thành viên mới (đúng tên thật)" value={newName} onChange={e => setNewName(e.target.value)} />

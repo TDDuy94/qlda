@@ -279,6 +279,24 @@ project.patch('/:pid/members/:mid', async c => {
   await c.env.DB.prepare('UPDATE project_members SET active = ? WHERE project_id = ? AND person_id = ?').bind(b.active ? 1 : 0, pid, mid).run();
   return c.json({ ok: true });
 });
+// Xóa chỉ dành cho tên thêm nhầm: người chưa từng được giao việc nào trong dự án (kể cả việc đã lưu trữ).
+// Tên trong danh sách nhân sự chung (people) vẫn giữ.
+project.delete('/:pid/members/:mid', async c => {
+  const { pid } = await need(c, 'manager');
+  const mid = Number(c.req.param('mid'));
+  const db = c.env.DB;
+  const m = await db.prepare('SELECT role FROM project_members WHERE project_id = ? AND person_id = ?').bind(pid, mid).first<{ role: string }>();
+  if (!m) fail(404, 'Không tìm thấy thành viên');
+  if (m!.role === 'manager') fail(403, 'Người quản lý dự án do chủ web gỡ trong trang Quản trị');
+  // Lịch sử giao việc (task_events) lưu tên người, không lưu id.
+  const used = await db.prepare(`SELECT 1 FROM tasks t WHERE t.project_id = ?1 AND (t.assignee_id = ?2 OR EXISTS (
+      SELECT 1 FROM task_events e WHERE e.task_id = t.id AND e.field = 'assignee_id'
+        AND (SELECT name FROM people WHERE id = ?2) IN (e.old_value, e.new_value))) LIMIT 1`)
+    .bind(pid, mid).first();
+  if (used) fail(409, 'Người này đã có việc trong dự án, hãy dùng Ngừng để giữ lịch sử');
+  await db.prepare('DELETE FROM project_members WHERE project_id = ? AND person_id = ?').bind(pid, mid).run();
+  return c.json({ ok: true });
+});
 
 // ---------- Danh mục (người quản lý) ----------
 project.post('/:pid/categories', async c => {
