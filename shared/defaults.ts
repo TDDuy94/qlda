@@ -4,8 +4,8 @@ import categories from './default-categories.json';
 export const DEFAULT_CATEGORIES = categories as { kind: 'status' | 'priority' | 'review'; value: string; meaning: string }[];
 
 export const INTAKE_KINDS = {
-  yeu_cau_kh: 'Yêu cầu khách hàng',
-  phan_hoi_kh: 'Phản hồi khách hàng',
+  yeu_cau_kh: 'Yêu cầu từ CĐT',
+  phan_hoi_kh: 'Yêu cầu từ đơn vị tư vấn',
   noi_bo: 'Trao đổi nội bộ',
 } as const;
 export type IntakeKind = keyof typeof INTAKE_KINDS;

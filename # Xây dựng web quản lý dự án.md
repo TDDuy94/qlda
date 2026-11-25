@@ -88,7 +88,7 @@ Triển khai theo các giai đoạn ở mục **Lộ trình**. Mỗi giai đoạ
 ## 4. Tiếp nhận yêu cầu, phản hồi và trao đổi từ Zalo
 
 - Bản đầu dùng **dán thủ công từ Zalo thường**. Người dùng chọn dự án, dán nội dung cần xử lý và có thể ghi nguồn, tên nhóm Zalo, người gửi hoặc thời điểm trao đổi.
-- Phân loại được yêu cầu khách hàng, phản hồi khách hàng và trao đổi nội bộ.
+- Phân loại được yêu cầu từ CĐT, yêu cầu từ các đơn vị tư vấn và trao đổi nội bộ.
 - Cho phép chuyển một mục tiếp nhận thành một hoặc nhiều công việc. Công việc giữ liên kết với nội dung tiếp nhận để người phụ trách tra cứu. Mục tiếp nhận hiển thị đã được xử lý thành việc nào.
 - Bản đầu dùng nội dung người dùng chủ động đưa vào web. Tích hợp tự động với Zalo nằm ngoài phạm vi bản đầu.
 
