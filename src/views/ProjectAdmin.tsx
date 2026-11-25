@@ -6,6 +6,12 @@ import type { Cat } from '../types';
 
 const KIND_LABEL: Record<Cat['kind'], string> = { status: 'Trạng thái', priority: 'Mức ưu tiên', review: 'Trạng thái người kiểm' };
 const MEANING: Record<string, string> = { doing: 'đang làm', done: 'hoàn thành', paused: 'tạm dừng', rework: 'cần cập nhật' };
+// Màu theo mức độ. Trạng thái và người kiểm theo ý nghĩa tính tiến độ; mức ưu tiên theo thứ tự (mục đầu là gấp nhất).
+const PRIO_TONE = ['late', 'rework', 'review'];
+function tone(c: Cat, cats: Cat[]) {
+  if (c.kind === 'priority') return PRIO_TONE[cats.filter(x => x.kind === 'priority').indexOf(c)] ?? 'paused';
+  return ['doing', 'done', 'paused', 'rework'].includes(c.meaning) ? c.meaning : 'unknown';
+}
 
 // Màn hình quản lý của người quản lý dự án.
 export function ProjectAdmin() {
@@ -41,7 +47,7 @@ export function ProjectAdmin() {
                 }}>＋ Thêm</button></div>
               <div className="inline" style={{ marginTop: 6 }}>
                 {P.d.categories.filter(c => c.kind === kind).map(c => (
-                  <button key={c.id} className="tag" style={{ border: 0, cursor: 'pointer' }} title={`Bấm để đổi tên${MEANING[c.meaning] ? ' · được tính là ' + MEANING[c.meaning] : ''}`} onClick={async () => {
+                  <button key={c.id} className={`pill s-${tone(c, P.d.categories)}`} style={{ border: 0, cursor: 'pointer' }} title={`Bấm để đổi tên${MEANING[c.meaning] ? ' · được tính là ' + MEANING[c.meaning] : ''}`} onClick={async () => {
                     const v = await ui.ask('Đổi tên hiển thị', { initial: c.value });
                     if (v && v !== c.value) run(() => api('PATCH', `/p/${pid}/categories/${c.id}`, { value: v }), 'Đã đổi tên');
                   }}>{c.value}</button>))}

@@ -64,6 +64,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .s-review{background:var(--review-soft);color:var(--review)}
 .s-rework{background:var(--rework-soft);color:var(--rework)}
 .s-unknown{background:var(--unknown-soft);color:var(--unknown)}
+.s-late{background:var(--late-soft);color:var(--late)}
 .warn{font-size:12px;white-space:nowrap}
 .warn.late{color:var(--late);font-weight:600}
 .warn.today{color:var(--rework);font-weight:600}
