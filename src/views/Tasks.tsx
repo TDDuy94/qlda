@@ -56,7 +56,8 @@ function Row({ t, sub, nested }: { t: Task; sub?: boolean; nested: boolean }) {
       <tr className={`row ${sub ? 'sub-row' : ''}`} onClick={() => P.openTask(t.id)}>
         <td className="title-cell">{t.title}{t.parent_id && !sub ? <small>việc con của: {P.tasks.find(x => x.id === t.parent_id)?.title}</small> : null}
           {K.length > 0 && <small>{dn}/{K.length} việc con xong</small>}
-          {t.blocker && <small style={{ color: 'var(--rework)' }}>⚑ {t.blocker}</small>}</td>
+          {t.blocker && <small style={{ color: 'var(--rework)' }}>⚑ {t.blocker}</small>}
+          {P.isMgr && (L.state(t) === 'done' || t.archived_at) && <button className="btn sm" style={{ color: 'var(--late)', marginTop: 4 }} title="Xóa việc đã hoàn thành (chỉ người quản lý)" onClick={e => { e.stopPropagation(); P.deleteTask(t); }}>Xóa</button>}</td>
         <td onClick={stop}>
           <select className={`cell ${t.assignee_id ? 'who-cell' : 's-none'}`} style={memberCellStyle(t.assignee_id)} value={t.assignee_id ?? ''} onChange={e => save({ assignee_id: num(e.target.value) })}>
             <option value="">Chưa có người nhận</option>
