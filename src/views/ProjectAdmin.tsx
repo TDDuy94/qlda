@@ -68,7 +68,8 @@ export function ProjectAdmin() {
           {archived.map(t => (
             <div key={t.id} className="item" style={{ padding: '8px 0', cursor: 'default' }}>
               <div className="grow">{t.title}</div>
-              <button className="btn sm" onClick={() => P.saveTask(t, { archived: false }, 'Đã khôi phục')}>Khôi phục</button>
+              <span className="row-actions"><button className="btn sm" onClick={() => P.saveTask(t, { archived: false }, 'Đã khôi phục')}>Khôi phục</button>
+                <button className="btn sm" onClick={() => P.deleteTask(t)}>Xóa</button></span>
             </div>))}
           {!archived.length && <div className="sub">Không có việc nào.</div>}
         </div>

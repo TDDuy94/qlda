@@ -19,7 +19,7 @@ admin.get('/overview', async c => {
   const [projects, managers, accounts, people] = await Promise.all([
     db.prepare(`SELECT p.id, p.code, p.name, p.status,
       (SELECT count(*) FROM project_members m WHERE m.project_id = p.id AND m.active = 1) AS members,
-      (SELECT count(*) FROM tasks t WHERE t.project_id = p.id AND t.parent_id IS NULL AND t.archived_at IS NULL) AS tasks
+      (SELECT count(*) FROM tasks t WHERE t.project_id = p.id AND t.parent_id IS NULL AND t.archived_at IS NULL AND t.deleted_at IS NULL) AS tasks
       FROM projects p ORDER BY p.id`).all(),
     db.prepare(`SELECT m.project_id, p.id AS person_id, p.name FROM project_members m JOIN people p ON p.id = m.person_id WHERE m.role = 'manager' AND m.active = 1`).all(),
     db.prepare(`SELECT a.id, a.username, a.is_owner, a.active, p.id AS person_id, p.name FROM accounts a JOIN people p ON p.id = a.person_id ORDER BY a.id`).all(),

@@ -45,7 +45,7 @@ project.get('/:pid/bootstrap', async c => {
     db.prepare('SELECT id, code, name, description, status FROM projects WHERE id = ?').bind(pid).first(),
     db.prepare(`SELECT p.id, p.name, m.role, m.active FROM project_members m JOIN people p ON p.id = m.person_id WHERE m.project_id = ? ORDER BY m.active DESC, p.name`).bind(pid).all(),
     categories(c, pid),
-    db.prepare(`${TASK_SELECT} WHERE t.project_id = ? ${mgr ? '' : 'AND t.archived_at IS NULL'} ORDER BY t.id`).bind(pid).all(),
+    db.prepare(`${TASK_SELECT} WHERE t.project_id = ? AND t.deleted_at IS NULL ${mgr ? '' : 'AND t.archived_at IS NULL'} ORDER BY t.id`).bind(pid).all(),
     db.prepare('SELECT * FROM intakes WHERE project_id = ? ORDER BY coalesce(occurred_at, created_at) DESC').bind(pid).all(),
     db.prepare('SELECT * FROM project_docs WHERE project_id = ? ORDER BY kind, sort, id').bind(pid).all(),
     mgr ? db.prepare('SELECT token FROM access_links WHERE project_id = ? AND member_id IS NULL AND revoked_at IS NULL ORDER BY id DESC').bind(pid).first<{ token: string }>() : null,
@@ -65,7 +65,7 @@ project.get('/:pid/bootstrap', async c => {
 
 // ---------- Công việc ----------
 async function loadTask(c: C, pid: number, tid: number) {
-  const t = await c.env.DB.prepare(`${TASK_SELECT} WHERE t.id = ? AND t.project_id = ?`).bind(tid, pid).first<TaskRow>();
+  const t = await c.env.DB.prepare(`${TASK_SELECT} WHERE t.id = ? AND t.project_id = ? AND t.deleted_at IS NULL`).bind(tid, pid).first<TaskRow>();
   if (!t) fail(404, 'Không tìm thấy công việc');
   return t!;
 }
@@ -197,6 +197,24 @@ project.patch('/:pid/tasks/:tid', async c => {
     fail(409, 'Công việc vừa được người khác cập nhật. Dữ liệu mới đã được tải lại, hãy kiểm tra rồi thao tác lại.', { task: await loadTaskOut(c, pid, t.id) });
   }
   return c.json(await loadTaskOut(c, pid, t.id));
+});
+
+// Xóa việc (người quản lý): chỉ việc đã lưu trữ hoặc đã hoàn thành (người kiểm đã duyệt).
+// Xóa mềm kèm các việc con; dữ liệu và lịch sử vẫn còn trong bản xuất.
+project.delete('/:pid/tasks/:tid', async c => {
+  const { pid, level } = await need(c, 'manager');
+  const actor = await actorFor(c, pid, level);
+  const t = await loadTask(c, pid, Number(c.req.param('tid')));
+  const cats = await categories(c, pid);
+  const mean = (id: number | null) => cats.find(x => x.id === id)?.meaning;
+  const done = mean(t.status_id) === 'done' && mean(t.review_id) === 'done';
+  if (!t.archived_at && !done) fail(400, 'Chỉ xóa được việc đã lưu trữ hoặc đã hoàn thành');
+  const ts = new Date().toISOString();
+  await c.env.DB.batch([
+    c.env.DB.prepare('UPDATE tasks SET deleted_at = ?, version = version + 1, updated_at = ? WHERE project_id = ? AND (id = ? OR parent_id = ?) AND deleted_at IS NULL').bind(ts, ts, pid, t.id, t.id),
+    c.env.DB.prepare(`INSERT INTO task_events (task_id, field, old_value, new_value, actor_name, actor_kind) VALUES (?, 'deleted', NULL, ?, ?, ?)`).bind(t.id, t.title, actor.name, actor.kind),
+  ]);
+  return c.json({ ok: true });
 });
 
 project.get('/:pid/tasks/:tid/events', async c => {

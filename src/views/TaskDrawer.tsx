@@ -67,6 +67,7 @@ export function TaskDrawer() {
   if (t.assignee_id) actions.push(<button key="tr" className="btn" onClick={transfer}>⇄ Chuyển việc</button>);
   if (['doing', 'unknown', 'rework'].includes(s) && statusPaused) actions.push(<button key="pa" className="btn" onClick={() => save({ status_id: statusPaused.id })}>Tạm dừng</button>);
   if (s === 'paused' && statusDoing) actions.push(<button key="re" className="btn" onClick={() => save({ status_id: statusDoing.id })}>Tiếp tục</button>);
+  if (P.isMgr && (s === 'done' || t.archived_at)) actions.push(<button key="del" className="btn" style={{ color: 'var(--late)' }} onClick={() => P.deleteTask(t)}>Xóa</button>);
   if (t.archived_at) { if (P.isMgr) actions.push(<button key="rs" className="btn" style={{ marginLeft: 'auto' }} onClick={() => save({ archived: false }, 'Đã khôi phục')}>Khôi phục</button>); }
   else actions.push(<button key="ar" className="btn" style={{ marginLeft: 'auto' }} onClick={async () => { if (await save({ archived: true }, 'Đã lưu trữ. Người quản lý khôi phục được.')) close(); }}>Lưu trữ</button>);
 
@@ -129,6 +130,7 @@ export function TaskDrawer() {
 
 function describe(e: TaskEvent) {
   if (e.field === 'created') return 'Tạo việc';
+  if (e.field === 'deleted') return 'Xóa việc';
   if (e.field === 'assignee_id') return e.old_value ? `Chuyển việc: ${e.old_value} → ${e.new_value ?? '(trống)'}` : `Giao cho ${e.new_value}`;
   if (e.field === 'review_id') return e.new_value ? `Người kiểm: ${e.new_value}` : 'Chờ người kiểm duyệt';
   if (e.field === 'archived_at') return e.new_value === 'Đã lưu trữ' ? 'Lưu trữ việc' : 'Khôi phục việc';

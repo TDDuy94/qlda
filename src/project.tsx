@@ -13,6 +13,7 @@ type Ctx = {
   roots: Task[]; tasks: Task[]; kids: (t: Task) => Task[];
   saveTask: (t: Task, changes: Partial<Task> & { archived?: boolean }, okMsg?: string) => Promise<Task | null>;
   createTask: (body: Record<string, unknown>) => Promise<Task | null>;
+  deleteTask: (t: Task) => Promise<boolean>;
   setIntake: (it: Intake) => void;
   openTask: (id: number | null) => void; openId: number | null;
   seen: (t: Task) => boolean; markSeen: (t: Task) => void;
@@ -67,6 +68,16 @@ export function ProjectProvider({ pid, children, fallback }: { pid: number; chil
         const r = await api<Task>('PATCH', `/p/${pid}/tasks/${t.id}`, { ...changes, version: t.version });
         replaceTask(r); return r;
       }, okMsg),
+      // Người quản lý xóa việc đã lưu trữ hoặc đã hoàn thành (kèm việc con). Máy chủ kiểm tra lại điều kiện.
+      deleteTask: async t => {
+        const kids = d.tasks.filter(x => x.parent_id === t.id).length;
+        if (!confirm(`Xóa việc "${t.title}"${kids ? ` và ${kids} việc con` : ''}? Việc sẽ biến khỏi web; bản xuất dữ liệu vẫn giữ lại.`)) return false;
+        try {
+          await api('DELETE', `/p/${pid}/tasks/${t.id}`, {});
+          if (openId === t.id) setOpenId(null);
+          await reload(); ui.toast('Đã xóa việc'); return true;
+        } catch (e) { ui.toast((e as Error).message); return false; }
+      },
       createTask: body => handle(async () => {
         const r = await api<Task>('POST', `/p/${pid}/tasks`, body);
         replaceTask(r);
