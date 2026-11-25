@@ -12,12 +12,18 @@ export function tone(c: Cat | undefined, cats: Cat[]) {
 }
 import { STATE_LABEL, type Logic } from './logic';
 
-const COLORS = ['#3a5bd9', '#1f8a5b', '#c2410c', '#7c3aed', '#0e7490', '#b7791f', '#be185d'];
+// Mỗi thành viên một màu cố định theo mã người, dùng cho avatar và ô Người phụ trách trong bảng.
+// Tránh các màu đã mang nghĩa (đỏ/cam/vàng của ưu tiên, xanh dương/xanh lá/tím/xám của trạng thái).
+const COLORS = ['#0f766e', '#be185d', '#4338ca', '#8b5e3c', '#a21caf', '#65730f', '#0e7490', '#9f1239', '#475569'];
+export const memberColor = (id: number) => COLORS[(id - 1) % COLORS.length];
+// Nền nhạt + chữ đậm cùng màu, giống ô mức ưu tiên.
+export const memberCellStyle = (id: number | null) =>
+  id ? { background: `color-mix(in srgb, ${memberColor(id)} 13%, white)`, color: memberColor(id) } : undefined;
 const initials = (n: string) => n.split(' ').filter(Boolean).slice(-2).map(w => w[0]).join('').toUpperCase();
 
 export function Avatar({ id, name }: { id: number | null; name?: string }) {
   if (!id || !name) return <span className="av" style={{ background: 'var(--line-strong)' }}>?</span>;
-  return <span className="av" style={{ background: COLORS[(id - 1) % COLORS.length] }}>{initials(name)}</span>;
+  return <span className="av" style={{ background: memberColor(id) }}>{initials(name)}</span>;
 }
 export function Who({ id, name }: { id: number | null; name?: string }) {
   if (!id || !name) return <span className="none">Chưa có người nhận</span>;

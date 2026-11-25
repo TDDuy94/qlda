@@ -10,6 +10,62 @@ import { TaskForm } from './TaskForm';
 const TAG: Record<IntakeKind, string> = { yeu_cau_kh: 'kh', phan_hoi_kh: 'ph', noi_bo: 'nb' };
 const STAT: Record<Intake['status'], [string, string]> = { new: ['Chưa xử lý', 's-review'], task: ['Đã tạo việc', 's-done'], ack: ['Đã ghi nhận', 's-paused'] };
 
+// Giá trị đã nhập ở các mục trước (mới nhất trước, không trùng) để người sau chọn lại.
+// Người gửi ưu tiên những người từng gửi trong nhóm Zalo đang chọn.
+function suggest(items: Intake[], group: string) {
+  const uniq = (xs: string[]) => [...new Set(xs.map(x => x.trim()).filter(Boolean))];
+  const recent = [...items].sort((a, b) => b.created_at.localeCompare(a.created_at));
+  return {
+    groups: uniq(recent.map(i => i.zalo_group)),
+    senders: uniq([...recent.filter(i => group && i.zalo_group === group), ...recent].map(i => i.sender)),
+  };
+}
+function Suggest({ items, group, id = 'dl' }: { items: Intake[]; group: string; id?: string }) {
+  const { groups, senders } = suggest(items, group);
+  return <>
+    <datalist id={`${id}-zalo`}>{groups.map(g => <option key={g} value={g} />)}</datalist>
+    <datalist id={`${id}-sender`}>{senders.map(g => <option key={g} value={g} />)}</datalist>
+  </>;
+}
+// ISO → giá trị ô datetime-local theo giờ máy.
+const toLocalInput = (iso: string | null) => {
+  if (!iso) return '';
+  const d = new Date(iso); d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  return d.toISOString().slice(0, 16);
+};
+
+function IntakeEdit({ it, close }: { it: Intake; close: () => void }) {
+  const P = useP(); const ui = useUi();
+  const [kind, setKind] = useState<IntakeKind>(it.kind);
+  const [f, setF] = useState({ content: it.content, zalo_group: it.zalo_group, sender: it.sender, occurred_at: toLocalInput(it.occurred_at) });
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    if (!f.content.trim()) return ui.toast('Nội dung không được để trống');
+    setBusy(true);
+    try {
+      P.setIntake(await api<Intake>('PATCH', `/p/${P.d.project.id}/intakes/${it.id}`, { ...f, kind, occurred_at: f.occurred_at ? new Date(f.occurred_at).toISOString() : null }));
+      ui.toast('Đã lưu thay đổi'); close();
+    } catch (e) { ui.toast((e as Error).message); } finally { setBusy(false); }
+  };
+  return <>
+    <div className="mh">Sửa mục tiếp nhận</div>
+    <div className="mb">
+      <div className="seg2">{(Object.keys(INTAKE_KINDS) as IntakeKind[]).map(k => <button key={k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{INTAKE_KINDS[k]}</button>)}</div>
+      <label className="f">Nội dung</label>
+      <textarea className="input" autoFocus value={f.content} onChange={e => setF({ ...f, content: e.target.value })} />
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 10px' }}>
+        <div><label className="f">Nhóm Zalo</label><input className="input" list="ed-zalo" value={f.zalo_group} onChange={e => setF({ ...f, zalo_group: e.target.value })} /></div>
+        <div><label className="f">Người gửi</label><input className="input" list="ed-sender" value={f.sender} onChange={e => setF({ ...f, sender: e.target.value })} /></div>
+      </div>
+      <label className="f">Thời điểm trao đổi</label>
+      <input className="input" type="datetime-local" value={f.occurred_at} onChange={e => setF({ ...f, occurred_at: e.target.value })} />
+      <Suggest items={P.d.intakes} group={f.zalo_group} id="ed" />
+      {P.d.tasks.some(t => t.intake_id === it.id) && <div className="sub" style={{ marginTop: 8, fontSize: 12 }}>Việc đã tạo từ mục này giữ nguyên mô tả cũ, không đổi theo.</div>}
+    </div>
+    <div className="mf"><button className="btn" onClick={close}>Hủy</button><button className="btn primary" disabled={busy} onClick={save}>Lưu</button></div>
+  </>;
+}
+
 export function IntakeView() {
   const P = useP(); const ui = useUi();
   const [kind, setKind] = useState<IntakeKind>('yeu_cau_kh');
@@ -49,11 +105,13 @@ export function IntakeView() {
           <label className="f">Nội dung (dán từ Zalo)</label>
           <textarea className="input" placeholder="Dán tin nhắn Zalo vào đây…" value={f.content} onChange={e => setF({ ...f, content: e.target.value })} />
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 10px' }}>
-            <div><label className="f">Nhóm Zalo</label><input className="input" value={f.zalo_group} onChange={e => setF({ ...f, zalo_group: e.target.value })} placeholder="VD: TD01 - CĐT & Thiết kế" /></div>
-            <div><label className="f">Người gửi</label><input className="input" value={f.sender} onChange={e => setF({ ...f, sender: e.target.value })} placeholder="VD: Anh Minh (CĐT)" /></div>
+            <div><label className="f">Nhóm Zalo</label><input className="input" list="dl-zalo" value={f.zalo_group} onChange={e => setF({ ...f, zalo_group: e.target.value })} placeholder="VD: TD01 - CĐT & Thiết kế" /></div>
+            <div><label className="f">Người gửi</label><input className="input" list="dl-sender" value={f.sender} onChange={e => setF({ ...f, sender: e.target.value })} placeholder="VD: Anh Minh (CĐT)" /></div>
           </div>
           <label className="f">Thời điểm trao đổi</label>
           <input className="input" type="datetime-local" value={f.occurred_at} onChange={e => setF({ ...f, occurred_at: e.target.value })} />
+          <Suggest items={P.d.intakes} group={f.zalo_group} />
+          <div className="sub" style={{ fontSize: 12, marginTop: 6 }}>Nhóm Zalo và người gửi gợi ý từ các mục đã nhập trước, bấm vào ô để chọn.</div>
           <div style={{ marginTop: 12 }}><button className="btn primary" disabled={busy} onClick={add}>Lưu mục tiếp nhận</button></div>
         </div>
         <div className="card">
@@ -71,6 +129,7 @@ export function IntakeView() {
                   <span className="spacer" />
                   <button className="btn sm" onClick={() => ui.modal(c => <TaskForm close={c} intake={{ id: i.id, content: i.content }} />)}>＋ Tạo việc</button>
                   {i.status === 'new' && <button className="btn sm" onClick={() => ack(i)}>Đã ghi nhận</button>}
+                  <button className="btn sm" onClick={() => ui.modal(c => <IntakeEdit it={i} close={c} />)}>Sửa</button>
                   {P.isMgr && <button className="btn sm" onClick={() => del(i)}>Xóa</button>}
                   <span>· nhập bởi {i.created_by}</span>
                 </div>

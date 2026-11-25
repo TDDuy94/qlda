@@ -247,8 +247,31 @@ project.patch('/:pid/intakes/:iid', async c => {
   const { pid, level } = await need(c, 'member');
   await actorFor(c, pid, level);
   const b = await c.req.json<Record<string, any>>();
-  if (!['new', 'task', 'ack'].includes(b.status)) fail(400, 'Trạng thái không hợp lệ');
-  const r = await c.env.DB.prepare('UPDATE intakes SET status = ? WHERE id = ? AND project_id = ? AND deleted_at IS NULL RETURNING *').bind(b.status, Number(c.req.param('iid')), pid).first();
+  // Đổi trạng thái và/hoặc sửa nội dung đã tiếp nhận. Chỉ cập nhật trường được gửi lên.
+  const set: string[] = [], val: unknown[] = [];
+  if ('status' in b) {
+    if (!['new', 'task', 'ack'].includes(b.status)) fail(400, 'Trạng thái không hợp lệ');
+    set.push('status = ?'); val.push(b.status);
+  }
+  if ('content' in b) {
+    const content = str(b.content, 10000);
+    if (!content) fail(400, 'Nội dung không được để trống');
+    set.push('content = ?'); val.push(content);
+  }
+  if ('kind' in b) {
+    if (!(b.kind in INTAKE_KINDS)) fail(400, 'Chọn loại nội dung');
+    set.push('kind = ?'); val.push(b.kind);
+  }
+  if ('zalo_group' in b) { set.push('zalo_group = ?'); val.push(str(b.zalo_group, 200)); }
+  if ('sender' in b) { set.push('sender = ?'); val.push(str(b.sender, 200)); }
+  if ('occurred_at' in b) {
+    const d = typeof b.occurred_at === 'string' && b.occurred_at ? new Date(b.occurred_at) : null;
+    if (d && isNaN(d.getTime())) fail(400, 'Thời điểm không hợp lệ');
+    set.push('occurred_at = ?'); val.push(d ? d.toISOString() : null);
+  }
+  if (!set.length) fail(400, 'Không có gì để cập nhật');
+  const r = await c.env.DB.prepare(`UPDATE intakes SET ${set.join(', ')} WHERE id = ? AND project_id = ? AND deleted_at IS NULL RETURNING *`)
+    .bind(...val, Number(c.req.param('iid')), pid).first();
   if (!r) fail(404, 'Không tìm thấy mục tiếp nhận');
   return c.json(r);
 });

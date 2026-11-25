@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useP } from '../project';
-import { useUi, Warn, tone } from '../ui';
+import { useUi, Warn, tone, memberCellStyle } from '../ui';
 import type { Logic } from '../logic';
 import type { Cat, Task } from '../types';
 import { TaskForm } from './TaskForm';
@@ -58,7 +58,7 @@ function Row({ t, sub, nested }: { t: Task; sub?: boolean; nested: boolean }) {
           {K.length > 0 && <small>{dn}/{K.length} việc con xong</small>}
           {t.blocker && <small style={{ color: 'var(--rework)' }}>⚑ {t.blocker}</small>}</td>
         <td onClick={stop}>
-          <select className="cell" value={t.assignee_id ?? ''} onChange={e => save({ assignee_id: num(e.target.value) })}>
+          <select className={`cell ${t.assignee_id ? 'who-cell' : 's-none'}`} style={memberCellStyle(t.assignee_id)} value={t.assignee_id ?? ''} onChange={e => save({ assignee_id: num(e.target.value) })}>
             <option value="">Chưa có người nhận</option>
             {P.d.members.filter(m => m.active || m.id === t.assignee_id).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
           </select>

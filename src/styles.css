@@ -268,3 +268,6 @@ nav.tabs .count.hot{background:var(--late);color:#fff}
 .due .due-link{fill:none;stroke:var(--line-strong);stroke-width:2;stroke-dasharray:4 4}
 .due .pt:hover circle{r:6.5}
 .due .pt:hover rect{fill:var(--accent);fill-opacity:.04}
+/* Ô Người phụ trách tô màu riêng từng thành viên (màu đặt inline theo mã người) */
+select.cell.who-cell{font-weight:600}
+select.cell option{color:var(--text);background:var(--surface);font-weight:400}
