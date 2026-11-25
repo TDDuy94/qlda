@@ -37,6 +37,29 @@ export function ProjectProvider({ pid, children, fallback }: { pid: number; chil
   }, [pid]);
   useEffect(() => { setD(null); reload(); }, [reload]);
 
+  // Đồng bộ giữa các máy: tải lại ngầm mỗi 20 giây khi tab đang mở, và ngay khi quay lại tab.
+  // Bỏ qua lượt khi người dùng đang gõ trong ô nhập để không ghi đè chữ đang gõ.
+  // Dữ liệu không đổi thì giữ nguyên, giao diện không vẽ lại.
+  useEffect(() => {
+    let busy = false;
+    const sync = async () => {
+      if (busy || document.hidden) return;
+      const el = document.activeElement;
+      if (el && el.matches('input:not([type=date]), textarea')) return;
+      busy = true;
+      try {
+        const next = await api<Boot>('GET', `/p/${pid}/bootstrap`);
+        setD(old => (old && JSON.stringify(old) === JSON.stringify(next) ? old : next));
+      } catch { /* mất mạng tạm thời: thử lại lượt sau */ }
+      finally { busy = false; }
+    };
+    const timer = window.setInterval(sync, 20000);
+    const onShow = () => { if (!document.hidden) sync(); };
+    document.addEventListener('visibilitychange', onShow);
+    window.addEventListener('focus', onShow);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', onShow); window.removeEventListener('focus', onShow); };
+  }, [pid]);
+
   const myId = d?.me?.personId ?? actorId;
   useEffect(() => { setActor(d?.me ? null : actorId); }, [d?.me, actorId]);
 
