@@ -305,6 +305,28 @@ project.patch('/:pid/docs/:did', async c => {
   if (!r) fail(404, 'Không tìm thấy mục');
   return c.json(r);
 });
+// Hình ảnh trong nội dung: trình duyệt gửi ảnh đã thu nhỏ dưới dạng data URL (JSON để giữ lớp chống CSRF).
+const IMG_MIMES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+const IMG_MAX = 1_500_000;
+project.post('/:pid/images', async c => {
+  const { pid } = await need(c, 'manager');
+  const b = await c.req.json<{ data?: string }>();
+  const m = typeof b.data === 'string' ? b.data.match(/^data:([a-z/]+);base64,([A-Za-z0-9+/=]+)$/) : null;
+  if (!m || !IMG_MIMES.includes(m[1])) fail(400, 'Ảnh không hợp lệ (chỉ nhận JPG, PNG, WEBP, GIF)');
+  const bin = atob(m![2]);
+  if (bin.length > IMG_MAX) fail(400, 'Ảnh quá lớn (tối đa 1,5 MB sau khi thu nhỏ)');
+  const bytes = Uint8Array.from(bin, ch => ch.charCodeAt(0));
+  const r = await c.env.DB.prepare('INSERT INTO doc_images (project_id, mime, data) VALUES (?, ?, ?) RETURNING id').bind(pid, m![1], bytes.buffer).first<{ id: number }>();
+  return c.json({ id: r!.id }, 201);
+});
+project.get('/:pid/images/:iid', async c => {
+  const { pid } = await need(c, 'member');
+  const r = await c.env.DB.prepare('SELECT mime, data FROM doc_images WHERE id = ? AND project_id = ?').bind(Number(c.req.param('iid')), pid).first<{ mime: string; data: ArrayBuffer | number[] }>();
+  if (!r) fail(404, 'Không tìm thấy ảnh');
+  const body = r!.data instanceof ArrayBuffer ? r!.data : new Uint8Array(r!.data).buffer;
+  return new Response(body, { headers: { 'Content-Type': r!.mime, 'Cache-Control': 'private, max-age=31536000, immutable' } });
+});
+
 project.delete('/:pid/docs/:did', async c => {
   const { pid } = await need(c, 'manager');
   await c.env.DB.prepare('DELETE FROM project_docs WHERE id = ? AND project_id = ?').bind(Number(c.req.param('did')), pid).run();

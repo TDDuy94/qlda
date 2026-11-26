@@ -24,7 +24,7 @@ app.use('*', async (c, next) => {
   }
   await loadIdentity(c);
   await next();
-  c.header('Cache-Control', 'no-store');
+  if (!c.res.headers.get('Cache-Control')) c.header('Cache-Control', 'no-store');
 });
 
 const cookieOpts = (c: any, maxAge: number) => ({ path: '/', httpOnly: true, sameSite: 'Lax' as const, secure: new URL(c.req.url).protocol === 'https:', maxAge });

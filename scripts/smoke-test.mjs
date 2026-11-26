@@ -77,6 +77,16 @@ const ap = await owner('PATCH', `/p/1/tasks/${LAN}`, { review_id: rvDone, versio
 ok(ap.status === 200 && ap.data.review_id === rvDone, 'Chủ web (quản lý TD01) duyệt hoàn thành');
 const B2 = await owner('GET', '/p/1/bootstrap');
 ok(B2.data.linkToken === 'thu-td01-k7Qm2xR9vLpA4tWz' && B2.data.tasks.some(t => t.id === 17), 'Quản lý thấy mã link và việc đã lưu trữ');
+const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+ok((await guest('POST', '/p/1/images', { data: PNG }, actor)).status === 403, 'Thành viên không tải được ảnh');
+ok((await owner('POST', '/p/1/images', { data: 'data:text/html;base64,PGI+' })).status === 400, 'Từ chối tệp không phải ảnh');
+const img = await owner('POST', '/p/1/images', { data: PNG });
+ok(img.status === 201 && img.data.id > 0, 'Quản lý tải ảnh lên');
+const doc = await owner('POST', '/p/1/docs', { kind: 'convention', content: `Quy ước có ảnh\n[[img:${img.data.id}]]` });
+ok(doc.status === 201, 'Thêm quy ước có ảnh');
+const gimg = await guest('GET', `/p/1/images/${img.data.id}`);
+ok(gimg.status === 200 && gimg.data.byteLength > 60, 'Thành viên xem được ảnh');
+ok((await guest('GET', `/p/2/images/${img.data.id}`)).status === 403, 'Không xem ảnh qua dự án khác');
 const rot = await owner('POST', '/p/1/link/rotate', {});
 ok(rot.status === 200 && rot.data.token !== 'thu-td01-k7Qm2xR9vLpA4tWz', 'Đổi link dự án');
 ok((await guest('GET', '/p/1/bootstrap')).status === 403, 'Link cũ và cookie cũ hết hiệu lực ngay');

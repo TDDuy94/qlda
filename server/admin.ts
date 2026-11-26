@@ -36,9 +36,21 @@ async function createProject(c: C, code: string, name: string) {
   // Có dự án mẫu thì sao chép cấu trúc của nó (danh mục, Thông tin & Quy ước, thành viên đang hoạt động
   // kèm vai trò). Không sao chép công việc, mục tiếp nhận hay link truy cập. Chưa có mẫu thì dùng danh mục mặc định.
   const tpl = await db.prepare('SELECT id FROM projects WHERE is_template = 1 AND archived_at IS NULL AND id != ? LIMIT 1').bind(pid).first<{ id: number }>();
+  // Ảnh trong nội dung của mẫu được sao chép sang dự án mới, dấu [[img:id]] đổi theo mã ảnh mới.
+  const imgMap = new Map<string, number>();
+  let tplDocs: { kind: string; content: string; url: string; sort: number }[] = [];
+  if (tpl) {
+    tplDocs = (await db.prepare('SELECT kind, content, url, sort FROM project_docs WHERE project_id = ? ORDER BY sort, id').bind(tpl.id).all<any>()).results;
+    const ids = [...new Set(tplDocs.flatMap(d => [...d.content.matchAll(/\[\[img:(\d+)\]\]/g)].map(m => m[1])))];
+    for (const id of ids) {
+      const n = await db.prepare('INSERT INTO doc_images (project_id, mime, data) SELECT ?, mime, data FROM doc_images WHERE id = ? AND project_id = ? RETURNING id').bind(pid, Number(id), tpl.id).first<{ id: number }>();
+      if (n) imgMap.set(id, n.id);
+    }
+  }
   const stmts = tpl ? [
     db.prepare('INSERT INTO categories (project_id, kind, value, meaning, sort) SELECT ?, kind, value, meaning, sort FROM categories WHERE project_id = ? ORDER BY sort, id').bind(pid, tpl.id),
-    db.prepare('INSERT INTO project_docs (project_id, kind, content, url, sort) SELECT ?, kind, content, url, sort FROM project_docs WHERE project_id = ? ORDER BY sort, id').bind(pid, tpl.id),
+    ...tplDocs.map(d => db.prepare('INSERT INTO project_docs (project_id, kind, content, url, sort) VALUES (?, ?, ?, ?, ?)')
+      .bind(pid, d.kind, d.content.replace(/\[\[img:(\d+)\]\]/g, (s, id) => imgMap.has(id) ? `[[img:${imgMap.get(id)}]]` : s), d.url, d.sort)),
     db.prepare('INSERT INTO project_members (project_id, person_id, role, active) SELECT ?, person_id, role, 1 FROM project_members WHERE project_id = ? AND active = 1').bind(pid, tpl.id),
   ] : DEFAULT_CATEGORIES.map((cat, i) => db.prepare('INSERT INTO categories (project_id, kind, value, meaning, sort) VALUES (?, ?, ?, ?, ?)').bind(pid, cat.kind, cat.value, cat.meaning, i));
   await db.batch([...stmts, db.prepare('INSERT INTO access_links (project_id, token) VALUES (?, ?)').bind(pid, randomToken())]);
@@ -170,6 +182,14 @@ admin.get('/export', async c => {
   const data: Record<string, unknown> = { exported_at: new Date().toISOString(), format: 'qlda-export-v1', note: 'Mật khẩu và phiên đăng nhập không được xuất. Mã truy cập link không được xuất.' };
   const files: Record<string, Uint8Array> = {};
   names.forEach((n, i) => { data[n] = results[i].results; files[`csv/${n}.csv`] = strToU8(toCsv(results[i].results as Record<string, unknown>[])); });
+  // Ảnh của Thông tin & Quy ước: danh sách trong data.json, tệp ảnh trong thư mục images/.
+  const imgs = await c.env.DB.prepare('SELECT id, project_id, mime, data, created_at FROM doc_images ORDER BY id').all<{ id: number; project_id: number; mime: string; data: ArrayBuffer | number[]; created_at: string }>();
+  const ext: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' };
+  data.doc_images = imgs.results.map(r => {
+    const file = `images/${r.id}.${ext[r.mime] ?? 'bin'}`;
+    files[file] = r.data instanceof ArrayBuffer ? new Uint8Array(r.data) : new Uint8Array(r.data);
+    return { id: r.id, project_id: r.project_id, mime: r.mime, created_at: r.created_at, file };
+  });
   files['data.json'] = strToU8(JSON.stringify(data, null, 2));
   const zip = zipSync(files, { level: 6 });
   const day = new Date().toISOString().slice(0, 10);
