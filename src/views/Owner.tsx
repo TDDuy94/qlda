@@ -5,7 +5,7 @@ import type { MeInfo } from '../types';
 import { go } from '../App';
 
 type Overview = {
-  projects: { id: number; code: string; name: string; status: string; members: number; tasks: number }[];
+  projects: { id: number; code: string; name: string; status: string; is_template: number; members: number; tasks: number }[];
   managers: { project_id: number; person_id: number; name: string }[];
   accounts: { id: number; username: string; is_owner: number; active: number; person_id: number; name: string }[];
   people: { id: number; name: string; active: number }[];
@@ -21,8 +21,12 @@ export function Owner({ me, reloadMe }: { me: MeInfo; reloadMe: () => Promise<vo
   if (!o) return <div className="loading">Đang tải…</div>;
   const run = async (fn: () => Promise<unknown>, msg: string) => { try { await fn(); await load(); await reloadMe(); ui.toast(msg); return true; } catch (e) { ui.toast((e as Error).message); return false; } };
 
+  const tpl = o.projects.find(p => p.is_template);
   const newProject = () => ui.modal(close => <Form title="Tạo dự án" fields={[['code', 'Mã dự án (VD: TD01)'], ['name', 'Tên dự án']]} close={close}
+    note={tpl ? `Sao chép cấu trúc từ dự án mẫu ${tpl.name} (${tpl.code}): danh mục, Thông tin & Quy ước, thành viên và người quản lý. Không sao chép công việc và mục tiếp nhận.` : 'Chưa có dự án mẫu, dự án mới dùng danh mục mặc định.'}
     onSave={v => run(() => api('POST', '/admin/projects', v), 'Đã tạo dự án. Bạn đang là người quản lý dự án này.').then(ok => ok && close())} />);
+  const setTemplate = (p: Overview['projects'][number]) => confirm(`Dùng ${p.name} làm dự án mẫu? Dự án mới tạo sau này sẽ sao chép cấu trúc của dự án này.`)
+    && run(() => api('POST', `/admin/projects/${p.id}/template`, {}), `Đã đặt ${p.name} làm dự án mẫu`);
   const newAccount = () => ui.modal(close => <Form title="Tạo tài khoản quản lý" fields={[['name', 'Họ tên (trùng tên trong danh sách thành viên)'], ['username', 'Tên đăng nhập (chữ thường không dấu)'], ['password', 'Mật khẩu tạm (tối thiểu 10 ký tự)', 'password']]} close={close}
     onSave={v => run(() => api('POST', '/admin/accounts', v), 'Đã tạo tài khoản. Hãy gửi mật khẩu tạm riêng cho người đó.').then(ok => ok && close())} />);
   const rename = (p: Overview['projects'][number]) => ui.modal(close => <Form title="Đổi tên dự án" fields={[['code', 'Mã dự án (VD: TD01)'], ['name', 'Tên dự án']]} initial={{ code: p.code, name: p.name }} close={close}
@@ -92,10 +96,11 @@ export function Owner({ me, reloadMe }: { me: MeInfo; reloadMe: () => Promise<vo
           <tr><th>Dự án</th><th>Người quản lý</th><th className="num">Thành viên</th><th className="num">Việc</th><th /></tr>
           {o.projects.map(p => (
             <tr key={p.id}>
-              <td><button className="linkbtn" style={{ fontWeight: 600 }} onClick={() => go(`/p/${p.id}/tong-quan`)}>{p.name}</button> <span className="sub">{p.code}</span></td>
+              <td><button className="linkbtn" style={{ fontWeight: 600 }} onClick={() => go(`/p/${p.id}/tong-quan`)}>{p.name}</button> <span className="sub">{p.code}</span>
+                {p.is_template ? <span className="tag kh" style={{ marginLeft: 6 }} title="Dự án mới sao chép cấu trúc của dự án này">Dự án mẫu</span> : null}</td>
               <td><span className="inline">{o.managers.filter(m => m.project_id === p.id).map(m => <Who key={m.person_id} id={m.person_id} name={m.name} />)}</span></td>
               <td className="num">{p.members}</td><td className="num">{p.tasks}</td>
-              <td><span className="row-actions"><button className="btn sm" onClick={() => rename(p)}>Đổi tên</button><button className="btn sm" onClick={() => grant(p.id)}>Người quản lý</button><button className="btn sm" onClick={() => importSheet(p.id)}>Nhập từ Google Sheet</button><button className="btn sm" onClick={() => importCsv(p.id)}>Nhập CSV</button></span></td>
+              <td><span className="row-actions"><button className="btn sm" onClick={() => rename(p)}>Đổi tên</button>{!p.is_template && <button className="btn sm" onClick={() => setTemplate(p)}>Đặt làm mẫu</button>}<button className="btn sm" onClick={() => grant(p.id)}>Người quản lý</button><button className="btn sm" onClick={() => importSheet(p.id)}>Nhập từ Google Sheet</button><button className="btn sm" onClick={() => importCsv(p.id)}>Nhập CSV</button></span></td>
             </tr>))}
         </tbody></table></div>
         <div className="sub" style={{ marginTop: 8, fontSize: 12 }}>Nhập từ Google Sheet: dán link tab Danh sách công việc (Sheet bật chia sẻ "Bất kỳ ai có đường liên kết"). Nếu không muốn mở chia sẻ: Tệp → Tải xuống → CSV rồi bấm Nhập CSV.</div>
@@ -125,12 +130,13 @@ export function Owner({ me, reloadMe }: { me: MeInfo; reloadMe: () => Promise<vo
   );
 }
 
-function Form({ title, fields, close, onSave, initial = {} }: { title: string; fields: [string, string, string?][]; close: () => void; onSave: (v: Record<string, string>) => void; initial?: Record<string, string> }) {
+function Form({ title, fields, close, onSave, initial = {}, note }: { title: string; fields: [string, string, string?][]; close: () => void; onSave: (v: Record<string, string>) => void; initial?: Record<string, string>; note?: string }) {
   const [v, setV] = useState<Record<string, string>>(initial);
   return (
     <form onSubmit={e => { e.preventDefault(); onSave(v); }}>
       <div className="mh">{title}</div>
-      <div className="mb">{fields.map(([k, l, type], i) => <div key={k}><label className="f">{l}</label><input className="input" type={type ?? 'text'} autoFocus={i === 0} value={v[k] ?? ''} onChange={e => setV({ ...v, [k]: e.target.value })} /></div>)}</div>
+      <div className="mb">{fields.map(([k, l, type], i) => <div key={k}><label className="f">{l}</label><input className="input" type={type ?? 'text'} autoFocus={i === 0} value={v[k] ?? ''} onChange={e => setV({ ...v, [k]: e.target.value })} /></div>)}
+        {note && <div className="callout" style={{ marginTop: 12, fontSize: 12.5 }}>{note}</div>}</div>
       <div className="mf"><button type="button" className="btn" onClick={close}>Hủy</button><button className="btn primary" disabled={fields.some(([k]) => !v[k]?.trim())}>Lưu</button></div>
     </form>
   );

@@ -17,7 +17,7 @@ const str = (v: unknown, max = 200) => (typeof v === 'string' ? v.trim().replace
 admin.get('/overview', async c => {
   const db = c.env.DB;
   const [projects, managers, accounts, people] = await Promise.all([
-    db.prepare(`SELECT p.id, p.code, p.name, p.status,
+    db.prepare(`SELECT p.id, p.code, p.name, p.status, p.is_template,
       (SELECT count(*) FROM project_members m WHERE m.project_id = p.id AND m.active = 1) AS members,
       (SELECT count(*) FROM tasks t WHERE t.project_id = p.id AND t.parent_id IS NULL AND t.archived_at IS NULL AND t.deleted_at IS NULL) AS tasks
       FROM projects p ORDER BY p.id`).all(),
@@ -32,12 +32,30 @@ async function createProject(c: C, code: string, name: string) {
   const r = await c.env.DB.prepare('INSERT INTO projects (code, name) VALUES (?, ?) RETURNING id').bind(code, name).first<{ id: number }>()
     .catch(() => fail(400, 'Mã dự án đã tồn tại'));
   const pid = r!.id;
-  await c.env.DB.batch([
-    ...DEFAULT_CATEGORIES.map((cat, i) => c.env.DB.prepare('INSERT INTO categories (project_id, kind, value, meaning, sort) VALUES (?, ?, ?, ?, ?)').bind(pid, cat.kind, cat.value, cat.meaning, i)),
-    c.env.DB.prepare('INSERT INTO access_links (project_id, token) VALUES (?, ?)').bind(pid, randomToken()),
-  ]);
+  const db = c.env.DB;
+  // Có dự án mẫu thì sao chép cấu trúc của nó (danh mục, Thông tin & Quy ước, thành viên đang hoạt động
+  // kèm vai trò). Không sao chép công việc, mục tiếp nhận hay link truy cập. Chưa có mẫu thì dùng danh mục mặc định.
+  const tpl = await db.prepare('SELECT id FROM projects WHERE is_template = 1 AND id != ? LIMIT 1').bind(pid).first<{ id: number }>();
+  const stmts = tpl ? [
+    db.prepare('INSERT INTO categories (project_id, kind, value, meaning, sort) SELECT ?, kind, value, meaning, sort FROM categories WHERE project_id = ? ORDER BY sort, id').bind(pid, tpl.id),
+    db.prepare('INSERT INTO project_docs (project_id, kind, content, url, sort) SELECT ?, kind, content, url, sort FROM project_docs WHERE project_id = ? ORDER BY sort, id').bind(pid, tpl.id),
+    db.prepare('INSERT INTO project_members (project_id, person_id, role, active) SELECT ?, person_id, role, 1 FROM project_members WHERE project_id = ? AND active = 1').bind(pid, tpl.id),
+  ] : DEFAULT_CATEGORIES.map((cat, i) => db.prepare('INSERT INTO categories (project_id, kind, value, meaning, sort) VALUES (?, ?, ?, ?, ?)').bind(pid, cat.kind, cat.value, cat.meaning, i));
+  await db.batch([...stmts, db.prepare('INSERT INTO access_links (project_id, token) VALUES (?, ?)').bind(pid, randomToken())]);
   return pid;
 }
+
+// Chọn dự án mẫu (chỉ một dự án là mẫu tại một thời điểm).
+admin.post('/projects/:pid/template', async c => {
+  const pid = Number(c.req.param('pid'));
+  const p = await c.env.DB.prepare('SELECT id FROM projects WHERE id = ?').bind(pid).first();
+  if (!p) fail(404, 'Không tìm thấy dự án');
+  await c.env.DB.batch([
+    c.env.DB.prepare('UPDATE projects SET is_template = 0 WHERE is_template = 1 AND id != ?').bind(pid),
+    c.env.DB.prepare('UPDATE projects SET is_template = 1 WHERE id = ?').bind(pid),
+  ]);
+  return c.json({ ok: true });
+});
 
 admin.post('/projects', async c => {
   const b = await c.req.json<Record<string, any>>();
@@ -45,7 +63,9 @@ admin.post('/projects', async c => {
   if (!code || !name) fail(400, 'Nhập mã và tên dự án');
   const pid = await createProject(c, code, name);
   const acc = c.get('account')!;
-  await c.env.DB.prepare(`INSERT INTO project_members (project_id, person_id, role) VALUES (?, ?, 'manager')`).bind(pid, acc.person_id).run();
+  // Người tạo luôn là người quản lý (kể cả khi đã được sao chép từ mẫu với vai trò khác).
+  await c.env.DB.prepare(`INSERT INTO project_members (project_id, person_id, role) VALUES (?, ?, 'manager')
+    ON CONFLICT (project_id, person_id) DO UPDATE SET role = 'manager', active = 1`).bind(pid, acc.person_id).run();
   return c.json({ id: pid }, 201);
 });
 
