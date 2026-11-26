@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useP } from '../project';
+import { RichText } from '../images';
 
 // Hộp thoại tạo việc (việc gốc, việc con, hoặc từ mục tiếp nhận).
 export function TaskForm({ close, parentId, intake }: { close: () => void; parentId?: number; intake?: { id: number; content: string } }) {
@@ -16,7 +17,7 @@ export function TaskForm({ close, parentId, intake }: { close: () => void; paren
     }}>
       <div className="mh">{intake ? 'Tạo việc từ mục tiếp nhận' : parentId ? 'Thêm việc con' : 'Thêm công việc'}</div>
       <div className="mb">
-        {intake && <div className="note" style={{ marginBottom: 6, maxHeight: 90, overflow: 'auto' }}>{intake.content}</div>}
+        {intake && <div className="note" style={{ marginBottom: 6, maxHeight: 90, overflow: 'auto' }}><RichText pid={P.d.project.id} text={intake.content} /></div>}
         <label className="f">Tên công việc</label>
         <input className="input" autoFocus value={f.title} onChange={set('title')} placeholder="VD: Cập nhật mặt đứng theo cửa lùa" />
         <label className="f">Người phụ trách</label>

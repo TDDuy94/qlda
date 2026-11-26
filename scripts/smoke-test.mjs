@@ -78,7 +78,12 @@ ok(ap.status === 200 && ap.data.review_id === rvDone, 'Chủ web (quản lý TD0
 const B2 = await owner('GET', '/p/1/bootstrap');
 ok(B2.data.linkToken === 'thu-td01-k7Qm2xR9vLpA4tWz' && B2.data.tasks.some(t => t.id === 17), 'Quản lý thấy mã link và việc đã lưu trữ');
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
-ok((await guest('POST', '/p/1/images', { data: PNG }, actor)).status === 403, 'Thành viên không tải được ảnh');
+ok((await guest('POST', '/p/1/images', { data: PNG })).status === 400, 'Chưa chọn tên thì không tải được ảnh');
+const gup = await guest('POST', '/p/1/images', { data: PNG }, actor);
+ok(gup.status === 201, 'Thành viên tải ảnh lên (ảnh chụp Zalo)');
+const itImg = await guest('POST', '/p/1/intakes', { kind: 'noi_bo', content: `Ảnh chụp Zalo
+[[img:${gup.data.id}]]` }, actor);
+ok(itImg.status === 201 && itImg.data.content.includes('[[img:'), 'Mục tiếp nhận có ảnh');
 ok((await owner('POST', '/p/1/images', { data: 'data:text/html;base64,PGI+' })).status === 400, 'Từ chối tệp không phải ảnh');
 const img = await owner('POST', '/p/1/images', { data: PNG });
 ok(img.status === 201 && img.data.id > 0, 'Quản lý tải ảnh lên');

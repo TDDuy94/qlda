@@ -6,6 +6,7 @@ import { fmtTime } from '../logic';
 import { INTAKE_KINDS, type IntakeKind } from '../../shared/defaults';
 import type { Intake } from '../types';
 import { TaskForm } from './TaskForm';
+import { RichText, useImageInsert } from '../images';
 
 const TAG: Record<IntakeKind, string> = { yeu_cau_kh: 'kh', phan_hoi_kh: 'ph', noi_bo: 'nb' };
 const STAT: Record<Intake['status'], [string, string]> = { new: ['Chưa xử lý', 's-review'], task: ['Đã tạo việc', 's-done'], ack: ['Đã ghi nhận', 's-paused'] };
@@ -39,6 +40,7 @@ function IntakeEdit({ it, close }: { it: Intake; close: () => void }) {
   const [kind, setKind] = useState<IntakeKind>(it.kind);
   const [f, setF] = useState({ content: it.content, zalo_group: it.zalo_group, sender: it.sender, occurred_at: toLocalInput(it.occurred_at) });
   const [busy, setBusy] = useState(false);
+  const img = useImageInsert(P.d.project.id, f.content, v => setF(x => ({ ...x, content: v })));
   const save = async () => {
     if (!f.content.trim()) return ui.toast('Nội dung không được để trống');
     setBusy(true);
@@ -52,7 +54,8 @@ function IntakeEdit({ it, close }: { it: Intake; close: () => void }) {
     <div className="mb">
       <div className="seg2">{(Object.keys(INTAKE_KINDS) as IntakeKind[]).map(k => <button key={k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{INTAKE_KINDS[k]}</button>)}</div>
       <label className="f">Nội dung</label>
-      <textarea className="input" autoFocus value={f.content} onChange={e => setF({ ...f, content: e.target.value })} />
+      <textarea ref={img.ref} className="input" autoFocus value={f.content} onChange={e => setF({ ...f, content: e.target.value })} onPaste={img.onPaste} />
+      {img.tools}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 10px' }}>
         <div><label className="f">Nhóm Zalo</label><input className="input" list="ed-zalo" value={f.zalo_group} onChange={e => setF({ ...f, zalo_group: e.target.value })} /></div>
         <div><label className="f">Người gửi</label><input className="input" list="ed-sender" value={f.sender} onChange={e => setF({ ...f, sender: e.target.value })} /></div>
@@ -62,7 +65,7 @@ function IntakeEdit({ it, close }: { it: Intake; close: () => void }) {
       <Suggest items={P.d.intakes} group={f.zalo_group} id="ed" />
       {P.d.tasks.some(t => t.intake_id === it.id) && <div className="sub" style={{ marginTop: 8, fontSize: 12 }}>Việc đã tạo từ mục này giữ nguyên mô tả cũ, không đổi theo.</div>}
     </div>
-    <div className="mf"><button className="btn" onClick={close}>Hủy</button><button className="btn primary" disabled={busy} onClick={save}>Lưu</button></div>
+    <div className="mf"><button className="btn" onClick={close}>Hủy</button><button className="btn primary" disabled={busy || img.busy} onClick={save}>Lưu</button></div>
   </>;
 }
 
@@ -72,6 +75,7 @@ export function IntakeView() {
   const [f, setF] = useState({ content: '', zalo_group: '', sender: '', occurred_at: '' });
   const [show, setShow] = useState<'all' | 'new'>('all');
   const [busy, setBusy] = useState(false);
+  const img = useImageInsert(P.d.project.id, f.content, v => setF(x => ({ ...x, content: v })));
   const list = P.d.intakes.filter(i => show === 'all' || i.status === 'new');
 
   const add = async () => {
@@ -103,7 +107,8 @@ export function IntakeView() {
             {(Object.keys(INTAKE_KINDS) as IntakeKind[]).map(k => <button key={k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{INTAKE_KINDS[k]}</button>)}
           </div>
           <label className="f">Nội dung (dán từ Zalo)</label>
-          <textarea className="input" placeholder="Dán tin nhắn Zalo vào đây…" value={f.content} onChange={e => setF({ ...f, content: e.target.value })} />
+          <textarea ref={img.ref} className="input" placeholder="Dán tin nhắn hoặc ảnh chụp Zalo vào đây…" value={f.content} onChange={e => setF({ ...f, content: e.target.value })} onPaste={img.onPaste} />
+          {img.tools}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 10px' }}>
             <div><label className="f">Nhóm Zalo</label><input className="input" list="dl-zalo" value={f.zalo_group} onChange={e => setF({ ...f, zalo_group: e.target.value })} placeholder="VD: TD01 - CĐT & Thiết kế" /></div>
             <div><label className="f">Người gửi</label><input className="input" list="dl-sender" value={f.sender} onChange={e => setF({ ...f, sender: e.target.value })} placeholder="VD: Anh Minh (CĐT)" /></div>
@@ -112,7 +117,7 @@ export function IntakeView() {
           <input className="input" type="datetime-local" value={f.occurred_at} onChange={e => setF({ ...f, occurred_at: e.target.value })} />
           <Suggest items={P.d.intakes} group={f.zalo_group} />
           <div className="sub" style={{ fontSize: 12, marginTop: 6 }}>Nhóm Zalo và người gửi gợi ý từ các mục đã nhập trước, bấm vào ô để chọn.</div>
-          <div style={{ marginTop: 12 }}><button className="btn primary" disabled={busy} onClick={add}>Lưu mục tiếp nhận</button></div>
+          <div style={{ marginTop: 12 }}><button className="btn primary" disabled={busy || img.busy} onClick={add}>Lưu mục tiếp nhận</button></div>
         </div>
         <div className="card">
           <div className="section-title"><span>Đã tiếp nhận</span>
@@ -123,7 +128,7 @@ export function IntakeView() {
               <div key={i.id} className="intake">
                 <div className="m"><span className={`tag ${TAG[i.kind]}`}>{INTAKE_KINDS[i.kind]}</span><span className={`pill ${STAT[i.status][1]}`}>{STAT[i.status][0]}</span>
                   {i.sender && <span>{i.sender}</span>}{i.zalo_group && <span>{i.zalo_group}</span>}<span>{fmtTime(i.occurred_at || i.created_at)}</span></div>
-                <div className="c">{i.content}</div>
+                <RichText pid={P.d.project.id} text={i.content} className="c" />
                 <div className="m">
                   {T.map(t => <button key={t.id} className="linkbtn" onClick={() => P.openTask(t.id)}>→ {t.title}</button>)}
                   <span className="spacer" />

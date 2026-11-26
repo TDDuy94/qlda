@@ -308,8 +308,10 @@ project.patch('/:pid/docs/:did', async c => {
 // Hình ảnh trong nội dung: trình duyệt gửi ảnh đã thu nhỏ dưới dạng data URL (JSON để giữ lớp chống CSRF).
 const IMG_MIMES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 const IMG_MAX = 1_500_000;
+// Thành viên cũng tải được (ảnh chụp Zalo trong mục tiếp nhận); người vào bằng link phải chọn tên trước.
 project.post('/:pid/images', async c => {
-  const { pid } = await need(c, 'manager');
+  const { pid, level } = await need(c, 'member');
+  await actorFor(c, pid, level);
   const b = await c.req.json<{ data?: string }>();
   const m = typeof b.data === 'string' ? b.data.match(/^data:([a-z/]+);base64,([A-Za-z0-9+/=]+)$/) : null;
   if (!m || !IMG_MIMES.includes(m[1])) fail(400, 'Ảnh không hợp lệ (chỉ nhận JPG, PNG, WEBP, GIF)');

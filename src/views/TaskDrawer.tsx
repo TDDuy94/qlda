@@ -7,6 +7,7 @@ import { INTAKE_KINDS } from '../../shared/defaults';
 import type { Task, TaskEvent } from '../types';
 import { TaskForm } from './TaskForm';
 import { ClaimButton } from './Tasks';
+import { RichText } from '../images';
 
 // Bảng chi tiết công việc: thông tin, việc con, lịch sử và các nút thao tác.
 export function TaskDrawer() {
@@ -106,7 +107,7 @@ export function TaskDrawer() {
               {K.map(k => <div key={k.id} className="item" style={{ padding: '8px 0' }} onClick={() => P.openTask(k.id)}><div className="grow"><div className="t">{k.title}</div><div className="m">{P.name(k.assignee_id) || 'Chưa có người nhận'} · hạn {fmtDate(k.due_date)}</div></div><Pill t={k} L={L} /></div>)}
               {!K.length && <div className="sub">Chưa có việc con.</div>}
             </div>)}
-          {intake && <div className="block"><h3>Từ mục tiếp nhận</h3><div className="note"><span className="tag">{INTAKE_KINDS[intake.kind]}</span> {intake.sender} · {intake.zalo_group}{'\n'}{intake.content}</div></div>}
+          {intake && <div className="block"><h3>Từ mục tiếp nhận</h3><div className="note"><span className="tag">{INTAKE_KINDS[intake.kind]}</span> {intake.sender} · {intake.zalo_group}<RichText pid={P.d.project.id} text={intake.content} className="mt6" /></div></div>}
           <div className="block">
             <h3><span>Tài liệu liên quan</span><button className="btn sm" onClick={async () => {
               const u = await ui.ask('Dán link hoặc đường dẫn thư mục server', { placeholder: 'https://… hoặc \\\\server\\DuAn\\…' });
