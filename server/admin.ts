@@ -20,7 +20,7 @@ admin.get('/overview', async c => {
     db.prepare(`SELECT p.id, p.code, p.name, p.status, p.is_template,
       (SELECT count(*) FROM project_members m WHERE m.project_id = p.id AND m.active = 1) AS members,
       (SELECT count(*) FROM tasks t WHERE t.project_id = p.id AND t.parent_id IS NULL AND t.archived_at IS NULL AND t.deleted_at IS NULL) AS tasks
-      FROM projects p ORDER BY p.id`).all(),
+      FROM projects p WHERE p.archived_at IS NULL ORDER BY p.id`).all(),
     db.prepare(`SELECT m.project_id, p.id AS person_id, p.name FROM project_members m JOIN people p ON p.id = m.person_id WHERE m.role = 'manager' AND m.active = 1`).all(),
     db.prepare(`SELECT a.id, a.username, a.is_owner, a.active, p.id AS person_id, p.name FROM accounts a JOIN people p ON p.id = a.person_id ORDER BY a.id`).all(),
     db.prepare('SELECT id, name, active FROM people ORDER BY name').all(),
@@ -35,7 +35,7 @@ async function createProject(c: C, code: string, name: string) {
   const db = c.env.DB;
   // Có dự án mẫu thì sao chép cấu trúc của nó (danh mục, Thông tin & Quy ước, thành viên đang hoạt động
   // kèm vai trò). Không sao chép công việc, mục tiếp nhận hay link truy cập. Chưa có mẫu thì dùng danh mục mặc định.
-  const tpl = await db.prepare('SELECT id FROM projects WHERE is_template = 1 AND id != ? LIMIT 1').bind(pid).first<{ id: number }>();
+  const tpl = await db.prepare('SELECT id FROM projects WHERE is_template = 1 AND archived_at IS NULL AND id != ? LIMIT 1').bind(pid).first<{ id: number }>();
   const stmts = tpl ? [
     db.prepare('INSERT INTO categories (project_id, kind, value, meaning, sort) SELECT ?, kind, value, meaning, sort FROM categories WHERE project_id = ? ORDER BY sort, id').bind(pid, tpl.id),
     db.prepare('INSERT INTO project_docs (project_id, kind, content, url, sort) SELECT ?, kind, content, url, sort FROM project_docs WHERE project_id = ? ORDER BY sort, id').bind(pid, tpl.id),
@@ -45,10 +45,25 @@ async function createProject(c: C, code: string, name: string) {
   return pid;
 }
 
+// Xóa dự án (chủ web). Xóa mềm: dự án biến khỏi web, link truy cập bị thu hồi, không ai vào được nữa;
+// toàn bộ dữ liệu vẫn nằm trong bản xuất. Mã dự án được giải phóng để dùng lại cho dự án mới.
+admin.delete('/projects/:pid', async c => {
+  const pid = Number(c.req.param('pid'));
+  const p = await c.env.DB.prepare('SELECT id, is_template FROM projects WHERE id = ? AND archived_at IS NULL').bind(pid).first<{ id: number; is_template: number }>();
+  if (!p) fail(404, 'Không tìm thấy dự án');
+  if (p!.is_template) fail(400, 'Đây là dự án mẫu. Hãy đặt dự án khác làm mẫu trước khi xóa.');
+  const ts = new Date().toISOString();
+  await c.env.DB.batch([
+    c.env.DB.prepare(`UPDATE projects SET archived_at = ?, code = code || ' (đã xóa ' || id || ')' WHERE id = ?`).bind(ts, pid),
+    c.env.DB.prepare('UPDATE access_links SET revoked_at = ? WHERE project_id = ? AND revoked_at IS NULL').bind(ts, pid),
+  ]);
+  return c.json({ ok: true });
+});
+
 // Chọn dự án mẫu (chỉ một dự án là mẫu tại một thời điểm).
 admin.post('/projects/:pid/template', async c => {
   const pid = Number(c.req.param('pid'));
-  const p = await c.env.DB.prepare('SELECT id FROM projects WHERE id = ?').bind(pid).first();
+  const p = await c.env.DB.prepare('SELECT id FROM projects WHERE id = ? AND archived_at IS NULL').bind(pid).first();
   if (!p) fail(404, 'Không tìm thấy dự án');
   await c.env.DB.batch([
     c.env.DB.prepare('UPDATE projects SET is_template = 0 WHERE is_template = 1 AND id != ?').bind(pid),

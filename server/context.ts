@@ -38,6 +38,9 @@ export async function loadIdentity(c: C) {
 
 // Xác định cấp quyền của người đang gọi đối với một dự án. Trả về null nếu không có quyền.
 export async function levelFor(c: C, projectId: number): Promise<Level | null> {
+  // Dự án đã xóa (archived_at) thì không ai vào được, kể cả chủ web.
+  const live = await c.env.DB.prepare('SELECT 1 FROM projects WHERE id = ? AND archived_at IS NULL').bind(projectId).first();
+  if (!live) return null;
   const acc = c.get('account');
   if (acc?.is_owner) return 'owner';
   if (acc) {

@@ -27,6 +27,13 @@ export function Owner({ me, reloadMe }: { me: MeInfo; reloadMe: () => Promise<vo
     onSave={v => run(() => api('POST', '/admin/projects', v), 'Đã tạo dự án. Bạn đang là người quản lý dự án này.').then(ok => ok && close())} />);
   const setTemplate = (p: Overview['projects'][number]) => confirm(`Dùng ${p.name} làm dự án mẫu? Dự án mới tạo sau này sẽ sao chép cấu trúc của dự án này.`)
     && run(() => api('POST', `/admin/projects/${p.id}/template`, {}), `Đã đặt ${p.name} làm dự án mẫu`);
+  // Xóa dự án: gõ đúng mã dự án để xác nhận, tránh bấm nhầm.
+  const removeProject = async (p: Overview['projects'][number]) => {
+    const v = await ui.ask(`Xóa dự án ${p.name}`, { label: `Dự án biến khỏi web, link truy cập hết hiệu lực, không ai vào được nữa. Dữ liệu vẫn có trong bản xuất. Gõ mã dự án "${p.code}" để xác nhận.` });
+    if (v === null) return;
+    if (v.trim().toUpperCase() !== p.code.toUpperCase()) return ui.toast('Mã dự án không khớp, chưa xóa');
+    run(() => api('DELETE', `/admin/projects/${p.id}`, {}), `Đã xóa dự án ${p.name}`);
+  };
   const newAccount = () => ui.modal(close => <Form title="Tạo tài khoản quản lý" fields={[['name', 'Họ tên (trùng tên trong danh sách thành viên)'], ['username', 'Tên đăng nhập (chữ thường không dấu)'], ['password', 'Mật khẩu tạm (tối thiểu 10 ký tự)', 'password']]} close={close}
     onSave={v => run(() => api('POST', '/admin/accounts', v), 'Đã tạo tài khoản. Hãy gửi mật khẩu tạm riêng cho người đó.').then(ok => ok && close())} />);
   const rename = (p: Overview['projects'][number]) => ui.modal(close => <Form title="Đổi tên dự án" fields={[['code', 'Mã dự án (VD: TD01)'], ['name', 'Tên dự án']]} initial={{ code: p.code, name: p.name }} close={close}
@@ -46,46 +53,6 @@ export function Owner({ me, reloadMe }: { me: MeInfo; reloadMe: () => Promise<vo
       <div className="mf"><button className="btn" onClick={close}>Đóng</button></div>
     </>
   ));
-  type ImportReport = { read: number; created: number; updated: number; skipped: number; newMembers: string[]; warnings: string[] };
-  const importSheet = async (pid: number) => {
-    const key = `qlda_sheet_${pid}`;
-    const url = await ui.ask('Nhập từ Google Sheet', {
-      label: 'Mở tab "Danh sách công việc" trong Google Sheets, sao chép link trên thanh địa chỉ rồi dán vào đây. Sheet cần bật chia sẻ "Bất kỳ ai có đường liên kết" ở quyền Người xem.',
-      initial: localStorage.getItem(key) ?? '',
-    });
-    if (!url?.trim()) return;
-    try {
-      const r = await api<ImportReport>('POST', `/admin/projects/${pid}/import-sheet`, { url: url.trim() });
-      localStorage.setItem(key, url.trim());
-      await load(); showReport(r);
-    } catch (e) { ui.toast((e as Error).message); }
-  };
-  const importCsv = (pid: number) => {
-    const input = document.createElement('input');
-    input.type = 'file'; input.accept = '.csv,text/csv';
-    input.onchange = async () => {
-      const file = input.files?.[0]; if (!file) return;
-      try {
-        const r = await api<ImportReport>('POST', `/admin/projects/${pid}/import`, { csv: await file.text(), source: file.name.replace(/\.csv$/i, '') });
-        await load(); showReport(r);
-      } catch (e) { ui.toast((e as Error).message); }
-    };
-    input.click();
-  };
-  const showReport = (r: ImportReport) => {
-        ui.modal(close => (
-          <>
-            <div className="mh">Kết quả nhập từ Google Sheets</div>
-            <div className="mb">
-              <p>Đọc {r.read} dòng: tạo mới {r.created}, cập nhật {r.updated}{r.skipped ? `, bỏ qua ${r.skipped} dòng không có tên việc` : ''}.</p>
-              {r.newMembers.length > 0 && <p>Thêm thành viên: {r.newMembers.join(', ')}.</p>}
-              {r.warnings.length > 0 && <><b>Cần kiểm tra ({r.warnings.length}):</b><ul style={{ maxHeight: 240, overflow: 'auto', paddingLeft: 18 }}>{r.warnings.map((w, i) => <li key={i} style={{ fontSize: 13 }}>{w}</li>)}</ul></>}
-              <p className="sub">Nhập lại cùng Sheet (hoặc cùng file) sẽ cập nhật các dòng cũ, không tạo bản ghi trùng.</p>
-            </div>
-            <div className="mf"><button className="btn primary" onClick={close}>Đóng</button></div>
-          </>
-        ));
-  };
 
   return (
     <main>
@@ -100,10 +67,9 @@ export function Owner({ me, reloadMe }: { me: MeInfo; reloadMe: () => Promise<vo
                 {p.is_template ? <span className="tag kh" style={{ marginLeft: 6 }} title="Dự án mới sao chép cấu trúc của dự án này">Dự án mẫu</span> : null}</td>
               <td><span className="inline">{o.managers.filter(m => m.project_id === p.id).map(m => <Who key={m.person_id} id={m.person_id} name={m.name} />)}</span></td>
               <td className="num">{p.members}</td><td className="num">{p.tasks}</td>
-              <td><span className="row-actions"><button className="btn sm" onClick={() => rename(p)}>Đổi tên</button>{!p.is_template && <button className="btn sm" onClick={() => setTemplate(p)}>Đặt làm mẫu</button>}<button className="btn sm" onClick={() => grant(p.id)}>Người quản lý</button><button className="btn sm" onClick={() => importSheet(p.id)}>Nhập từ Google Sheet</button><button className="btn sm" onClick={() => importCsv(p.id)}>Nhập CSV</button></span></td>
+              <td><span className="row-actions"><button className="btn sm" onClick={() => rename(p)}>Đổi tên</button>{!p.is_template && <button className="btn sm" onClick={() => setTemplate(p)}>Đặt làm mẫu</button>}<button className="btn sm" onClick={() => grant(p.id)}>Người quản lý</button>{!p.is_template && <button className="btn sm" style={{ color: 'var(--late)' }} onClick={() => removeProject(p)}>Xóa</button>}</span></td>
             </tr>))}
         </tbody></table></div>
-        <div className="sub" style={{ marginTop: 8, fontSize: 12 }}>Nhập từ Google Sheet: dán link tab Danh sách công việc (Sheet bật chia sẻ "Bất kỳ ai có đường liên kết"). Nếu không muốn mở chia sẻ: Tệp → Tải xuống → CSV rồi bấm Nhập CSV.</div>
       </div>
 
       <div className="grid two" style={{ marginTop: 14 }}>
