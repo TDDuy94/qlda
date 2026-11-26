@@ -29,7 +29,7 @@ export function Owner({ me, reloadMe }: { me: MeInfo; reloadMe: () => Promise<vo
     && run(() => api('POST', `/admin/projects/${p.id}/template`, {}), `Đã đặt ${p.name} làm dự án mẫu`);
   // Xóa dự án: gõ đúng mã dự án để xác nhận, tránh bấm nhầm.
   const removeProject = async (p: Overview['projects'][number]) => {
-    const v = await ui.ask(`Xóa dự án ${p.name}`, { label: `Dự án biến khỏi web, link truy cập hết hiệu lực, không ai vào được nữa. Dữ liệu vẫn có trong bản xuất. Gõ mã dự án "${p.code}" để xác nhận.` });
+    const v = await ui.ask(`Xóa dự án ${p.code} · ${p.name}`, { label: `Dự án biến khỏi web, link truy cập hết hiệu lực, không ai vào được nữa. Dữ liệu vẫn có trong bản xuất. Gõ mã dự án "${p.code}" để xác nhận.` });
     if (v === null) return;
     if (v.trim().toUpperCase() !== p.code.toUpperCase()) return ui.toast('Mã dự án không khớp, chưa xóa');
     run(() => api('DELETE', `/admin/projects/${p.id}`, {}), `Đã xóa dự án ${p.name}`);
@@ -60,10 +60,11 @@ export function Owner({ me, reloadMe }: { me: MeInfo; reloadMe: () => Promise<vo
       <div className="card pad">
         <div className="inline" style={{ justifyContent: 'space-between', marginBottom: 10 }}><h2 style={{ margin: 0 }}>Dự án</h2><button className="btn primary" onClick={newProject}>＋ Tạo dự án</button></div>
         <div style={{ overflow: 'auto' }}><table><tbody>
-          <tr><th>Dự án</th><th>Người quản lý</th><th className="num">Thành viên</th><th className="num">Việc</th><th /></tr>
+          <tr><th>Mã dự án</th><th>Tên dự án</th><th>Người quản lý</th><th className="num">Thành viên</th><th className="num">Việc</th><th /></tr>
           {o.projects.map(p => (
             <tr key={p.id}>
-              <td><button className="linkbtn" style={{ fontWeight: 600 }} onClick={() => go(`/p/${p.id}/tong-quan`)}>{p.name}</button> <span className="sub">{p.code}</span>
+              <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{p.code}</td>
+              <td><button className="linkbtn" style={{ fontWeight: 600 }} onClick={() => go(`/p/${p.id}/tong-quan`)}>{p.name}</button>
                 {p.is_template ? <span className="tag kh" style={{ marginLeft: 6 }} title="Dự án mới sao chép cấu trúc của dự án này">Dự án mẫu</span> : null}</td>
               <td><span className="inline">{o.managers.filter(m => m.project_id === p.id).map(m => <Who key={m.person_id} id={m.person_id} name={m.name} />)}</span></td>
               <td className="num">{p.members}</td><td className="num">{p.tasks}</td>
