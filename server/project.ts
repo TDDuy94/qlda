@@ -354,7 +354,27 @@ project.patch('/:pid/members/:mid', async c => {
   const m = await c.env.DB.prepare('SELECT role FROM project_members WHERE project_id = ? AND person_id = ?').bind(pid, mid).first<{ role: string }>();
   if (!m) fail(404, 'Không tìm thấy thành viên');
   if (m!.role === 'manager' && level !== 'owner') fail(403, 'Chỉ chủ web thay đổi được người quản lý');
-  await c.env.DB.prepare('UPDATE project_members SET active = ? WHERE project_id = ? AND person_id = ?').bind(b.active ? 1 : 0, pid, mid).run();
+  const db = c.env.DB;
+  if (b.name !== undefined) {
+    // Đổi tên trong danh sách nhân sự chung: áp dụng cho mọi dự án người này tham gia.
+    // Lịch sử lưu tên dạng chữ nên đổi theo để vẫn khớp với người này.
+    const name = str(b.name, 100).replace(/\s+/g, ' ');
+    if (!name) fail(400, 'Nhập tên thành viên');
+    const old = (await db.prepare('SELECT name FROM people WHERE id = ?').bind(mid).first<{ name: string }>())!.name;
+    if (name !== old) {
+      if (await db.prepare('SELECT 1 FROM people WHERE name = ? AND id <> ?').bind(name, mid).first()) fail(409, `Đã có người tên ${name}`);
+      await db.batch([
+        db.prepare('UPDATE people SET name = ?1 WHERE id = ?2').bind(name, mid),
+        db.prepare(`UPDATE task_events SET old_value = ?1 WHERE field = 'assignee_id' AND old_value = ?2`).bind(name, old),
+        db.prepare(`UPDATE task_events SET new_value = ?1 WHERE field = 'assignee_id' AND new_value = ?2`).bind(name, old),
+        db.prepare('UPDATE task_events SET actor_name = ?1 WHERE actor_name = ?2').bind(name, old),
+        db.prepare('UPDATE tasks SET created_by = ?1 WHERE created_by = ?2').bind(name, old),
+        db.prepare('UPDATE intakes SET created_by = ?1 WHERE created_by = ?2').bind(name, old),
+      ]);
+    }
+  }
+  if (b.active !== undefined)
+    await db.prepare('UPDATE project_members SET active = ? WHERE project_id = ? AND person_id = ?').bind(b.active ? 1 : 0, pid, mid).run();
   return c.json({ ok: true });
 });
 // Xóa chỉ dành cho tên thêm nhầm: người chưa từng được giao việc nào trong dự án (kể cả việc đã lưu trữ).
