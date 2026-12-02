@@ -44,10 +44,18 @@ Nếu PowerShell báo `npx.ps1 cannot be loaded` (máy chặn chạy script), g�
 
 ## Kết nối GitHub (tự build khi đẩy mã)
 
-Trong Cloudflare Dashboard → Workers & Pages → `qlda` → Settings → Builds, kết nối kho GitHub riêng tư của chủ web. Lệnh build `npm run build`, thư mục `dist`. Sau đó:
+Dự án `qlda` được tạo bằng `wrangler pages deploy` (kiểu tải lên trực tiếp), Cloudflare không cho nối kiểu này với GitHub trong mục Settings → Builds. Vì vậy việc tự build chạy bằng GitHub Actions: [.github/workflows/deploy.yml](../.github/workflows/deploy.yml), kho `TDDuy94/qlda`.
+
+Thiết lập một lần (chủ web tự làm, token là thông tin bí mật):
+
+1. Cloudflare Dashboard → My Profile → API Tokens → Create Token → Create Custom Token. Quyền: Account → Cloudflare Pages → Edit, chỉ cho tài khoản của chủ web. Sao chép token.
+2. GitHub → kho `qlda` → Settings → Secrets and variables → Actions → New repository secret. Tên `CLOUDFLARE_API_TOKEN`, dán token.
+
+Sau đó:
 
 - Đẩy lên nhánh `main`: web thật được cập nhật.
-- Đẩy lên nhánh khác: Cloudflare tạo bản xem trước ở địa chỉ riêng để duyệt trước.
+- Đẩy lên nhánh khác: bản xem trước ở `<nhánh>.qlda-28d.pages.dev` để duyệt trước.
+- Xem kết quả ở tab Actions của kho; chạy lại bằng nút Run workflow.
 
 ## Cập nhật phiên bản
 
