@@ -4,7 +4,7 @@ export type Member = { id: number; name: string; role: 'manager' | 'member'; act
 export type Task = {
   id: number; project_id: number; parent_id: number | null; title: string; description: string;
   assignee_id: number | null; priority_id: number | null; status_id: number | null; review_id: number | null; review_note: string;
-  start_date: string | null; due_date: string | null; note: string; blocker: string; links: string[];
+  start_date: string | null; due_date: string | null; submit_date: string | null; note: string; blocker: string; links: string[];
   intake_id: number | null; version: number; created_by: string; created_at: string; updated_at: string;
   archived_at: string | null; assigned_at: string | null;
 };

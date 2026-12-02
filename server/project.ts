@@ -133,7 +133,7 @@ async function loadTaskOut(c: C, pid: number, id: number) {
 
 const FIELD_LABEL: Record<string, string> = {
   title: 'Tên công việc', description: 'Mô tả', assignee_id: 'Người phụ trách', priority_id: 'Mức ưu tiên', status_id: 'Trạng thái',
-  review_id: 'Trạng thái người kiểm', review_note: 'Ghi chú người kiểm', start_date: 'Ngày bắt đầu', due_date: 'Hạn hoàn thành',
+  review_id: 'Trạng thái người kiểm', review_note: 'Ghi chú người kiểm', start_date: 'Ngày bắt đầu', due_date: 'Hạn hoàn thành', submit_date: 'Ngày nộp hồ sơ',
   note: 'Lưu ý', blocker: 'Vướng mắc', links: 'Tài liệu liên quan', archived: 'Lưu trữ',
 };
 
@@ -152,7 +152,7 @@ project.patch('/:pid/tasks/:tid', async c => {
 
   if ('title' in b) { next.title = str(b.title, 300); if (!next.title) fail(400, 'Tên công việc không được để trống'); }
   for (const f of ['description', 'note', 'blocker'] as const) if (f in b) next[f] = str(b[f], 5000);
-  for (const f of ['start_date', 'due_date'] as const) if (f in b) next[f] = dateOrNull(b[f]);
+  for (const f of ['start_date', 'due_date', 'submit_date'] as const) if (f in b) next[f] = dateOrNull(b[f]);
   if ('links' in b) next.links = JSON.stringify(Array.isArray(b.links) ? b.links.map((x: unknown) => str(x, 500)).filter(Boolean) : []);
   if ('assignee_id' in b) {
     const a = b.assignee_id ? Number(b.assignee_id) : null;

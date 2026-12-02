@@ -94,6 +94,7 @@ export function TaskDrawer() {
               <span className="k">Mức ưu tiên</span><span><Prio v={L.value(t.priority_id)} /></span>
               <span className="k">Ngày bắt đầu</span><span>{fmtDate(t.start_date) || '—'}</span>
               <span className="k">Hạn hoàn thành</span><span>{fmtDate(t.due_date) || '—'}</span>
+              <span className="k">Ngày nộp hồ sơ</span><span>{fmtDate(t.submit_date) || '—'}</span>
               <span className="k">Người kiểm</span><span>{L.value(t.review_id) || <span className="none">Chưa kiểm</span>} <span className="sub">· {P.d.members.filter(m => m.role === 'manager' && m.active).map(m => m.name).join(', ')}</span></span>
               {t.note && <><span className="k">Lưu ý</span><span>{t.note}</span></>}
             </div>)}
@@ -157,6 +158,7 @@ function EditFields({ t }: { t: Task }) {
       <select className="input" value={t.priority_id ?? ''} onChange={e => save({ priority_id: num(e.target.value) })}><option value="">Chưa có</option>{cats('priority').map(c => <option key={c.id} value={c.id}>{c.value}</option>)}</select>
       <span className="k">Ngày bắt đầu</span><input className="input" type="date" value={t.start_date ?? ''} onChange={e => save({ start_date: e.target.value || null })} />
       <span className="k">Hạn hoàn thành</span><input className="input" type="date" value={t.due_date ?? ''} onChange={e => save({ due_date: e.target.value || null })} />
+      <span className="k">Ngày nộp hồ sơ</span><input className="input" type="date" value={t.submit_date ?? ''} onChange={e => save({ submit_date: e.target.value || null })} />
       <span className="k">Mô tả</span><textarea className="input" style={{ minHeight: 70 }} value={text.description} onChange={e => setText({ ...text, description: e.target.value })} onBlur={blur('description')} />
       <span className="k">Vướng mắc</span><textarea className="input" style={{ minHeight: 60 }} value={text.blocker} onChange={e => setText({ ...text, blocker: e.target.value })} onBlur={blur('blocker')} />
       <span className="k">Lưu ý</span><input className="input" value={text.note} onChange={e => setText({ ...text, note: e.target.value })} onBlur={blur('note')} />

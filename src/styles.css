@@ -183,15 +183,16 @@ span.cell.ro{display:inline-block;cursor:default;font-weight:500}
 td .btn.accent.sm{margin-top:4px}
 /* Bảng Công việc: giữ đủ cột, chữ 10px để vừa màn hình, hạn chế kéo ngang */
 .ttable{font-size:10px}
-.ttable th{font-size:10px;padding:6px 6px}
-.ttable td{padding:5px 6px}
-.ttable .title-cell{min-width:150px}
+.ttable th{font-size:10px;padding:6px 5px}
+.ttable td{padding:5px 5px}
+.ttable .title-cell{min-width:130px}
 .ttable .title-cell small{font-size:10px}
-.ttable select.cell,.ttable input.cell,.ttable span.cell{font-size:10px;padding:2px 4px;max-width:130px}
-.ttable input.cell[type=date]{width:106px}
+.ttable select.cell,.ttable input.cell,.ttable span.cell{font-size:10px;padding:2px 4px;max-width:118px}
+.ttable input.cell[type=date]{width:100px}
 .ttable td .btn.accent.sm{display:block;margin-top:3px;padding:2px 8px}
-.ttable input.cell.note{width:120px}
+.ttable input.cell.note{width:90px}
 .ttable .warn,.ttable .btn.sm{font-size:10px}
+.ttable .drange{display:inline-flex;align-items:center;gap:2px;white-space:nowrap}
 /* ---- Trang Tổng quan dạng dashboard ---- */
 .dash{display:flex;flex-direction:column;gap:16px}
 .dash .head{margin-bottom:0}
