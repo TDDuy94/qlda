@@ -193,6 +193,9 @@ td .btn.accent.sm{margin-top:4px}
 .ttable input.cell.note{width:90px}
 .ttable .warn,.ttable .btn.sm{font-size:10px}
 .ttable .drange{display:inline-flex;align-items:center;gap:2px;white-space:nowrap}
+.ttable th{text-align:center}
+.ttable td:not(.title-cell){text-align:center}
+.ttable td .btn.accent.sm{margin-left:auto;margin-right:auto}
 /* ---- Trang Tổng quan dạng dashboard ---- */
 .dash{display:flex;flex-direction:column;gap:16px}
 .dash .head{margin-bottom:0}
