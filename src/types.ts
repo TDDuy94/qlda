@@ -10,7 +10,7 @@ export type Task = {
 };
 export type Intake = {
   id: number; project_id: number; kind: 'yeu_cau_kh' | 'phan_hoi_kh' | 'noi_bo'; content: string; source: string;
-  zalo_group: string; sender: string; occurred_at: string | null; status: 'new' | 'task' | 'ack'; created_by: string; created_at: string;
+  zalo_group: string; sender: string; occurred_at: string | null; status: 'new' | 'task' | 'ack'; created_by: string; created_at: string; links: string[];
 };
 export type Doc = { id: number; project_id: number; kind: 'info' | 'convention'; content: string; url: string; sort: number; created_by: string };
 export type Project = { id: number; code: string; name: string; description: string; status: string };

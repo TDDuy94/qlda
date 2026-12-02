@@ -54,10 +54,13 @@ ok((await guest('PATCH', `/p/1/tasks/${MEP}`, { archived: false, version: 2 }, a
 const sub = await guest('POST', '/p/1/tasks', { title: 'Việc con thử', parent_id: MODEL, assignee_id: 2 }, actor);
 ok(sub.status === 201 && sub.data.parent_id === MODEL, 'Thêm việc con');
 ok((await guest('POST', '/p/1/tasks', { title: 'Cháu', parent_id: sub.data.id }, actor)).status === 400, 'Không cho việc con nhiều cấp');
-const it = await guest('POST', '/p/1/intakes', { kind: 'yeu_cau_kh', content: 'Khách nhờ đổi màu sơn', sender: 'Anh Minh' }, actor);
-ok(it.status === 201, 'Thêm mục tiếp nhận');
+const it = await guest('POST', '/p/1/intakes', { kind: 'yeu_cau_kh', content: 'Khách nhờ đổi màu sơn', sender: 'Anh Minh', links: ['Z:\\DuAn\\TD01\\Mau son', ' '] }, actor);
+ok(it.status === 201 && it.data.links.length === 1, 'Thêm mục tiếp nhận kèm tài liệu liên quan');
+const itl = await guest('PATCH', `/p/1/intakes/${it.data.id}`, { links: [...it.data.links, 'https://example.com/a'] }, actor);
+ok(itl.status === 200 && itl.data.links.length === 2, 'Sửa tài liệu liên quan của mục tiếp nhận');
 const fromIt = await guest('POST', '/p/1/tasks', { title: 'Đổi màu sơn', intake_id: it.data.id }, actor);
 ok(fromIt.status === 201 && fromIt.data.intake_id === it.data.id, 'Tạo việc từ mục tiếp nhận');
+ok(fromIt.data.links?.length === 2, 'Việc tạo từ mục tiếp nhận mang theo tài liệu liên quan');
 ok((await guest('POST', '/p/1/docs', { kind: 'info', content: 'x' })).status === 400, 'Chưa chọn tên thì không thêm được quy ước');
 const gdoc = await guest('POST', '/p/1/docs', { kind: 'convention', content: 'Quy ước do thành viên thêm' }, actor);
 ok(gdoc.status === 201 && gdoc.data.created_by === 'Trần Thị B', 'Thành viên thêm được quy ước, ghi tên người thêm');

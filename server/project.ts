@@ -34,6 +34,10 @@ async function memberIds(c: C, pid: number) {
   return new Set(r.results.map(x => x.person_id));
 }
 
+// Danh sách link/đường dẫn lưu dạng JSON trong một cột TEXT.
+const cleanLinks = (v: unknown) => (Array.isArray(v) ? v.map(x => str(x, 500)).filter(Boolean).slice(0, 50) : []);
+const intakeOut = (r: any) => r && ({ ...r, links: JSON.parse(r.links || '[]') });
+
 const TASK_SELECT = `SELECT t.*, (SELECT max(at) FROM task_events e WHERE e.task_id = t.id AND e.field = 'assignee_id') AS assigned_at FROM tasks t`;
 
 // ---------- Tải toàn bộ dữ liệu của dự án ----------
@@ -58,7 +62,7 @@ project.get('/:pid/bootstrap', async c => {
     me: acc && (level !== 'member' || accIsMember) ? { personId: acc.person_id, name: acc.name, username: acc.username } : null,
     members: members.results, categories: cats,
     tasks: tasks.results.map((t: any) => ({ ...t, links: JSON.parse(t.links || '[]') })),
-    intakes: intakes.results, docs: docs.results,
+    intakes: intakes.results.map(intakeOut), docs: docs.results,
     linkToken: link?.token ?? null,
   });
 });
@@ -93,15 +97,17 @@ project.post('/:pid/tasks', async c => {
     if (p.parent_id) fail(400, 'Bản đầu chỉ hỗ trợ việc con một cấp');
     parent = p.id;
   }
-  let intake: number | null = null;
+  let intake: number | null = null, intakeLinks: string[] = [];
   if (b.intake_id) {
-    const it = await c.env.DB.prepare('SELECT id FROM intakes WHERE id = ? AND project_id = ? AND deleted_at IS NULL').bind(Number(b.intake_id), pid).first<{ id: number }>();
+    const it = await c.env.DB.prepare('SELECT id, links FROM intakes WHERE id = ? AND project_id = ? AND deleted_at IS NULL').bind(Number(b.intake_id), pid).first<{ id: number; links: string }>();
     if (!it) fail(400, 'Mục tiếp nhận không thuộc dự án');
     intake = it!.id;
+    intakeLinks = JSON.parse(it!.links || '[]');
   }
   const doing = cats.find(x => x.kind === 'status' && x.meaning === 'doing');
   const status = b.status_id !== undefined ? checkCat(cats, b.status_id, 'status') : assignee ? doing?.id ?? null : null;
-  const links = Array.isArray(b.links) ? b.links.map((x: unknown) => str(x, 500)).filter(Boolean) : [];
+  // Tạo việc từ mục tiếp nhận thì mang theo tài liệu liên quan của mục đó.
+  const links = [...new Set([...cleanLinks(b.links), ...intakeLinks])];
   const res = await c.env.DB.prepare(
     `INSERT INTO tasks (project_id, parent_id, title, description, assignee_id, priority_id, status_id, start_date, due_date, note, blocker, links, intake_id, created_by)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`
@@ -238,9 +244,9 @@ project.post('/:pid/intakes', async c => {
   if (!(b.kind in INTAKE_KINDS)) fail(400, 'Chọn loại nội dung');
   const occurred = typeof b.occurred_at === 'string' && b.occurred_at ? new Date(b.occurred_at).toISOString() : null;
   const r = await c.env.DB.prepare(
-    `INSERT INTO intakes (project_id, kind, content, source, zalo_group, sender, occurred_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`
-  ).bind(pid, b.kind, content, str(b.source, 100) || 'zalo', str(b.zalo_group, 200), str(b.sender, 200), occurred, actor.name).first();
-  return c.json(r, 201);
+    `INSERT INTO intakes (project_id, kind, content, source, zalo_group, sender, occurred_at, created_by, links) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`
+  ).bind(pid, b.kind, content, str(b.source, 100) || 'zalo', str(b.zalo_group, 200), str(b.sender, 200), occurred, actor.name, JSON.stringify(cleanLinks(b.links))).first();
+  return c.json(intakeOut(r), 201);
 });
 
 project.patch('/:pid/intakes/:iid', async c => {
@@ -264,6 +270,7 @@ project.patch('/:pid/intakes/:iid', async c => {
   }
   if ('zalo_group' in b) { set.push('zalo_group = ?'); val.push(str(b.zalo_group, 200)); }
   if ('sender' in b) { set.push('sender = ?'); val.push(str(b.sender, 200)); }
+  if ('links' in b) { set.push('links = ?'); val.push(JSON.stringify(cleanLinks(b.links))); }
   if ('occurred_at' in b) {
     const d = typeof b.occurred_at === 'string' && b.occurred_at ? new Date(b.occurred_at) : null;
     if (d && isNaN(d.getTime())) fail(400, 'Thời điểm không hợp lệ');
@@ -273,7 +280,7 @@ project.patch('/:pid/intakes/:iid', async c => {
   const r = await c.env.DB.prepare(`UPDATE intakes SET ${set.join(', ')} WHERE id = ? AND project_id = ? AND deleted_at IS NULL RETURNING *`)
     .bind(...val, Number(c.req.param('iid')), pid).first();
   if (!r) fail(404, 'Không tìm thấy mục tiếp nhận');
-  return c.json(r);
+  return c.json(intakeOut(r));
 });
 
 // Xóa mục tiếp nhận (người quản lý). Xóa mềm; việc đã tạo từ mục này vẫn giữ nguyên.
