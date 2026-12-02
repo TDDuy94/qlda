@@ -36,9 +36,12 @@ const IC = {
 export function Dashboard() {
   const P = useP(); const { L } = P;
   const [who, setWho] = useState('all');
-  const members = P.d.members.filter(m => m.active || P.roots.some(t => t.assignee_id === m.id));
-  let R = P.roots;
-  if (who !== 'all') R = R.filter(t => (who === 'none' ? !t.assignee_id : t.assignee_id === Number(who)));
+  const members = P.d.members.filter(m => m.active || P.tasks.some(t => t.assignee_id === m.id));
+  // Việc của một người = việc gốc và việc con giao cho người đó. "Chưa phân công" chỉ xét việc gốc,
+  // vì việc con để trống người nhận thì thuộc người phụ trách việc cha.
+  const mine = (id: number | null) => (id ? P.tasks.filter(t => t.assignee_id === id) : P.roots.filter(t => !t.assignee_id));
+  const R = who === 'all' ? P.roots : mine(who === 'none' ? null : Number(who));
+  const subs = R.filter(t => t.parent_id).length;
 
   const st = new Map(R.map(t => [t.id, L.state(t)]));
   const by = (k: StateKey) => R.filter(t => st.get(t.id) === k).length;
@@ -71,7 +74,7 @@ export function Dashboard() {
     .map(p => ({ ...p, T: R.filter(t => t.priority_id === p.id) })).filter(p => p.id || p.T.length);
 
   const people = [...members.map(m => ({ id: m.id as number | null, name: m.name })), { id: null, name: '' }]
-    .map(m => ({ ...m, T: P.roots.filter(t => t.assignee_id === m.id) }))
+    .map(m => ({ ...m, T: mine(m.id) }))
     .filter(m => m.id || m.T.length)
     .sort((a, b) => b.T.length - a.T.length);
 
@@ -81,7 +84,7 @@ export function Dashboard() {
         <div>
           <div className="eyebrow">Tổng quan dự án</div>
           <h1>{P.d.project.name}</h1>
-          <div className="sub">Số liệu tính trên việc gốc, không tính việc con · cập nhật {fmtDate(L.today)}</div>
+          <div className="sub">{who === 'all' || who === 'none' ? 'Số liệu tính trên việc gốc, không tính việc con' : `Gồm việc gốc và việc con giao cho người này${subs ? ` (${subs} việc con)` : ''}`} · cập nhật {fmtDate(L.today)}</div>
         </div>
         <span className="spacer" />
         <label className="filter">
@@ -167,12 +170,12 @@ export function Dashboard() {
 
       <div className="card" style={{ overflow: 'auto' }}>
         <div className="pad ch" style={{ paddingBottom: 4 }}>
-          <div><h2>Tiến độ theo nhân sự</h2><div className="sub">Toàn dự án, không theo bộ lọc nhân sự. Bấm tên để xem việc của người đó</div></div>
+          <div><h2>Tiến độ theo nhân sự</h2><div className="sub">Toàn dự án, gồm cả việc con giao cho từng người. Bấm tên để xem việc của người đó</div></div>
           <span className="spacer" />
           <div className="legend">{ORDER.map(([k, l]) => <span key={k}><span className="dot" style={{ background: v(k) }} />{l}</span>)}</div>
         </div>
         <table className="ptable"><tbody>
-          <tr><th>Nhân sự</th><th style={{ width: '34%' }}>Cơ cấu công việc</th><th className="num">Hoàn thành</th><th className="num">Tổng</th><th className="num">Đang làm</th><th className="num">Chờ duyệt</th><th className="num">Quá hạn</th><th className="num">Sắp hạn</th></tr>
+          <tr><th>Nhân sự</th><th style={{ width: '34%' }}>Cơ cấu công việc</th><th className="num">Hoàn thành</th><th className="num">Tổng</th><th className="num">Việc con</th><th className="num">Đang làm</th><th className="num">Chờ duyệt</th><th className="num">Quá hạn</th><th className="num">Sắp hạn</th></tr>
           {people.map(({ id, name, T }) => {
             const n = (k: StateKey) => T.filter(t => L.state(t) === k).length;
             const p = T.length ? Math.round((n('done') / T.length) * 100) : 0;
@@ -183,6 +186,7 @@ export function Dashboard() {
                 <td><StackBar parts={ORDER.map(([k, l]) => ({ k, l, n: n(k) }))} total={T.length} thin /></td>
                 <td className="num"><b>{p}%</b></td>
                 <td className="num">{T.length}</td>
+                <td className="num">{T.filter(t => t.parent_id).length || <span className="faint">0</span>}</td>
                 <td className="num">{n('doing') + n('rework') || <span className="faint">0</span>}</td>
                 <td className="num">{n('review') || <span className="faint">0</span>}</td>
                 <td className="num">{lt ? <span className="badge late">{lt}</span> : <span className="faint">0</span>}</td>
