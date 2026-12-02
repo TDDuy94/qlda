@@ -7,12 +7,19 @@ import type { Cat } from '../types';
 const KIND_LABEL: Record<Cat['kind'], string> = { status: 'Trạng thái', priority: 'Mức ưu tiên', review: 'Trạng thái người kiểm' };
 const MEANING: Record<string, string> = { doing: 'đang làm', done: 'hoàn thành', paused: 'tạm dừng', rework: 'cần cập nhật' };
 
+// Mỗi lần deploy, Cloudflare Pages tạo thêm địa chỉ riêng <mã 8 ký tự>.<dự án>.pages.dev, gắn cố định với bản đó.
+// Link gửi vào Zalo luôn dùng địa chỉ chính để mọi người được dùng bản mới nhất.
+function mainOrigin() {
+  const m = location.hostname.match(/^[0-9a-f]{8}\.(.+\.pages\.dev)$/);
+  return m ? `${location.protocol}//${m[1]}` : location.origin;
+}
+
 // Màn hình quản lý của người quản lý dự án.
 export function ProjectAdmin() {
   const P = useP(); const ui = useUi();
   const pid = P.d.project.id;
   const [newName, setNewName] = useState('');
-  const link = P.d.linkToken ? `${location.origin}/p/${P.d.linkToken}` : '';
+  const link = P.d.linkToken ? `${mainOrigin()}/p/${P.d.linkToken}` : '';
   const run = async (fn: () => Promise<unknown>, msg: string) => { try { await fn(); await P.reload(); ui.toast(msg); } catch (e) { ui.toast((e as Error).message); } };
   const archived = P.d.tasks.filter(t => t.archived_at);
 
