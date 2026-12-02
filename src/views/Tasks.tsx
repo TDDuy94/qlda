@@ -57,24 +57,29 @@ function Row({ t, sub, nested }: { t: Task; sub?: boolean; nested: boolean }) {
         <td className="title-cell">{t.title}{t.parent_id && !sub ? <small>việc con của: {P.tasks.find(x => x.id === t.parent_id)?.title}</small> : null}
           {K.length > 0 && <small>{dn}/{K.length} việc con xong</small>}
           {t.blocker && <small style={{ color: 'var(--rework)' }}>⚑ {t.blocker}</small>}</td>
-        <td onClick={stop}>
-          <select className={`cell ${t.assignee_id ? 'who-cell' : 's-none'}`} style={memberCellStyle(t.assignee_id)} value={t.assignee_id ?? ''} onChange={e => save({ assignee_id: num(e.target.value) })}>
+        {/* Mỗi ô gộp hai thông tin xếp chồng để bảng gọn, ít phải kéo ngang */}
+        <td onClick={stop}><div className="cstack">
+          <select className={`cell ${t.assignee_id ? 'who-cell' : 's-none'}`} style={memberCellStyle(t.assignee_id)} value={t.assignee_id ?? ''} onChange={e => save({ assignee_id: num(e.target.value) })} title="Người phụ trách">
             <option value="">Chưa có người nhận</option>
             {P.d.members.filter(m => m.active || m.id === t.assignee_id).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
           </select>
           {!t.assignee_id && <ClaimButton t={t} />}
-        </td>
-        <td onClick={stop}><select className={sel(t.priority_id)} value={t.priority_id ?? ''} onChange={e => save({ priority_id: num(e.target.value) })}>
-          <option value="">Chưa có</option>{of('priority').map(c => <option key={c.id} value={c.id}>{c.value}</option>)}</select></td>
-        <td onClick={stop}><select className={sel(t.status_id)} value={t.status_id ?? ''} onChange={e => save({ status_id: num(e.target.value) })}>
-          <option value="">Chưa xác định</option>{of('status').map(c => <option key={c.id} value={c.id}>{c.value}</option>)}</select></td>
-        <td onClick={stop}>{P.isMgr
-          ? <select className={sel(t.review_id)} value={t.review_id ?? ''} onChange={e => setReview(e.target.value)}>
-              <option value="">Chưa kiểm</option>{of('review').map(c => <option key={c.id} value={c.id}>{c.value}</option>)}</select>
-          : <span className={`cell ro ${sel(t.review_id)}`} title="Chỉ người quản lý dự án đổi được">{L.value(t.review_id) || 'Chưa kiểm'}</span>}</td>
-        <td onClick={stop}><input className="cell" type="date" value={t.start_date ?? ''} onChange={e => save({ start_date: e.target.value || null })} /></td>
-        <td onClick={stop}><input className="cell" type="date" value={t.due_date ?? ''} onChange={e => save({ due_date: e.target.value || null })} /></td>
-        <td><Warn t={t} L={L} /></td>
+          <select className={sel(t.priority_id)} value={t.priority_id ?? ''} onChange={e => save({ priority_id: num(e.target.value) })} title="Mức ưu tiên">
+            <option value="">Chưa có ưu tiên</option>{of('priority').map(c => <option key={c.id} value={c.id}>{c.value}</option>)}</select>
+        </div></td>
+        <td onClick={stop}><div className="cstack">
+          <select className={sel(t.status_id)} value={t.status_id ?? ''} onChange={e => save({ status_id: num(e.target.value) })} title="Trạng thái">
+            <option value="">Chưa xác định</option>{of('status').map(c => <option key={c.id} value={c.id}>{c.value}</option>)}</select>
+          {P.isMgr
+            ? <select className={sel(t.review_id)} value={t.review_id ?? ''} onChange={e => setReview(e.target.value)} title="Trạng thái người kiểm">
+                <option value="">Chưa kiểm</option>{of('review').map(c => <option key={c.id} value={c.id}>{c.value}</option>)}</select>
+            : <span className={`cell ro ${sel(t.review_id)}`} title="Trạng thái người kiểm (chỉ người quản lý dự án đổi được)">{L.value(t.review_id) || 'Chưa kiểm'}</span>}
+        </div></td>
+        <td onClick={stop}><div className="cstack">
+          <label className="dl"><span>Bắt đầu</span><input className="cell" type="date" value={t.start_date ?? ''} onChange={e => save({ start_date: e.target.value || null })} /></label>
+          <label className="dl"><span>Hạn</span><input className="cell" type="date" value={t.due_date ?? ''} onChange={e => save({ due_date: e.target.value || null })} /></label>
+          <Warn t={t} L={L} />
+        </div></td>
         <td onClick={stop}><NoteCell t={t} /></td>
         {/* Cột Xóa: chỉ người quản lý thấy; nút chỉ có ở việc đã hoàn thành hoặc đã lưu trữ */}
         {P.isMgr && <td onClick={stop}>{(L.state(t) === 'done' || t.archived_at) && <button className="btn sm" style={{ color: 'var(--late)' }} title="Xóa việc đã hoàn thành (chỉ người quản lý)" onClick={() => P.deleteTask(t)}>Xóa</button>}</td>}
@@ -129,10 +134,10 @@ export function Tasks() {
           </button>))}
       </div>
       <div className="card" style={{ overflow: 'auto' }}>
-        <table><tbody>
-          <tr><th>Tên công việc</th><th>Người phụ trách</th><th>Mức ưu tiên</th><th>Trạng thái</th><th>Trạng thái người kiểm</th><th>Ngày bắt đầu</th><th>Hạn hoàn thành</th><th>Cảnh báo</th><th>Lưu ý</th>{P.isMgr && <th>Xóa</th>}</tr>
+        <table className="ttable"><tbody>
+          <tr><th>Tên công việc</th><th>Phụ trách · Ưu tiên</th><th>Trạng thái · Người kiểm</th><th>Thời hạn · Cảnh báo</th><th>Lưu ý</th>{P.isMgr && <th>Xóa</th>}</tr>
           {list.map(t => <Row key={t.id} t={t} nested={nested} />)}
-          {!list.length && <tr><td colSpan={P.isMgr ? 10 : 9} className="empty">Không có việc nào khớp bộ lọc.</td></tr>}
+          {!list.length && <tr><td colSpan={P.isMgr ? 6 : 5} className="empty">Không có việc nào khớp bộ lọc.</td></tr>}
         </tbody></table>
       </div>
     </>

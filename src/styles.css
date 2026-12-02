@@ -181,6 +181,20 @@ input.cell[type=date]{width:128px;color:var(--muted)}
 input.cell.note{width:160px}
 span.cell.ro{display:inline-block;cursor:default;font-weight:500}
 td .btn.accent.sm{margin-top:4px}
+/* Bảng Công việc: ô gộp xếp chồng, chữ nhỏ để vừa màn hình, hạn chế kéo ngang */
+.ttable{font-size:13px}
+.ttable th{font-size:11.5px;padding:7px 8px}
+.ttable td{padding:6px 8px;vertical-align:top}
+.ttable .title-cell{min-width:180px;line-height:1.35}
+.ttable .title-cell small{font-size:11.5px}
+.ttable select.cell,.ttable input.cell,.ttable span.cell{font-size:12px;padding:2px 5px;max-width:150px}
+.ttable .cstack{display:flex;flex-direction:column;align-items:flex-start;gap:3px}
+.ttable .cstack .btn.accent.sm{margin-top:0}
+.ttable .dl{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--muted)}
+.ttable .dl span{width:44px}
+.ttable input.cell[type=date]{width:122px}
+.ttable input.cell.note{width:130px}
+.ttable .warn{font-size:11.5px;padding-left:2px}
 /* ---- Trang Tổng quan dạng dashboard ---- */
 .dash{display:flex;flex-direction:column;gap:16px}
 .dash .head{margin-bottom:0}
