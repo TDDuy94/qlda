@@ -14,9 +14,9 @@ Tài liệu cho người tiếp quản mã nguồn. Bản gốc của phương �
 
 Hàm `levelFor` trong `server/context.ts` trả về `owner`, `manager`, `member` hoặc không có quyền. Các quy tắc chính (đã có bài kiểm tra trong `scripts/smoke-test.mjs`):
 
-- Thành viên: xem dự án, thêm việc và việc con (một cấp), nhận việc, chuyển việc cho thành viên cùng dự án, đổi trạng thái, báo hoàn thành, lưu trữ việc, thêm mục tiếp nhận, gửi góp ý.
-- Chỉ người quản lý dự án (hoặc chủ web): duyệt và trả lại việc, khôi phục việc lưu trữ, sửa Thông tin, Quy ước, Danh mục, thành viên, xem và đổi link.
-- Chỉ chủ web: tạo dự án, cấp quyền người quản lý, tạo tài khoản, đổi trạng thái góp ý, xuất dữ liệu, nhập CSV.
+- Thành viên: xem dự án, thêm việc và việc con (một cấp), nhận việc, chuyển việc cho thành viên cùng dự án, đổi trạng thái, báo hoàn thành, lưu trữ việc, thêm mục tiếp nhận, thêm Thông tin và Quy ước dự án (ghi tên người thêm), gửi góp ý.
+- Chỉ người quản lý dự án (hoặc chủ web): duyệt và trả lại việc, khôi phục việc lưu trữ, sửa Danh mục, thành viên, xem và đổi link.
+- Chỉ chủ web: sửa và xóa Thông tin, Quy ước dự án, tạo dự án, cấp quyền người quản lý, tạo tài khoản, đổi trạng thái góp ý, xuất dữ liệu, nhập CSV.
 
 ## Chống ghi đè
 

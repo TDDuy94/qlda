@@ -285,19 +285,25 @@ project.delete('/:pid/intakes/:iid', async c => {
   return c.json({ ok: true });
 });
 
-// ---------- Thông tin & quy ước (người quản lý) ----------
+// ---------- Thông tin & quy ước: thành viên được thêm, chỉ chủ web sửa và xóa ----------
+async function needOwner(c: C) {
+  const r = await need(c, 'member');
+  if (r.level !== 'owner') fail(403, 'Chỉ chủ web được sửa hoặc xóa mục này');
+  return r;
+}
 project.post('/:pid/docs', async c => {
-  const { pid } = await need(c, 'manager');
+  const { pid, level } = await need(c, 'member');
+  const actor = await actorFor(c, pid, level);
   const b = await c.req.json<Record<string, any>>();
   if (!['info', 'convention'].includes(b.kind)) fail(400, 'Loại không hợp lệ');
   const content = str(b.content, 5000);
   if (!content) fail(400, 'Nhập nội dung');
-  const r = await c.env.DB.prepare(`INSERT INTO project_docs (project_id, kind, content, url, sort) VALUES (?, ?, ?, ?, (SELECT coalesce(max(sort), 0) + 1 FROM project_docs WHERE project_id = ?)) RETURNING *`)
-    .bind(pid, b.kind, content, str(b.url, 500), pid).first();
+  const r = await c.env.DB.prepare(`INSERT INTO project_docs (project_id, kind, content, url, sort, created_by) VALUES (?, ?, ?, ?, (SELECT coalesce(max(sort), 0) + 1 FROM project_docs WHERE project_id = ?), ?) RETURNING *`)
+    .bind(pid, b.kind, content, str(b.url, 500), pid, actor.name).first();
   return c.json(r, 201);
 });
 project.patch('/:pid/docs/:did', async c => {
-  const { pid } = await need(c, 'manager');
+  const { pid } = await needOwner(c);
   const b = await c.req.json<Record<string, any>>();
   const content = str(b.content, 5000);
   if (!content) fail(400, 'Nhập nội dung');
@@ -330,7 +336,7 @@ project.get('/:pid/images/:iid', async c => {
 });
 
 project.delete('/:pid/docs/:did', async c => {
-  const { pid } = await need(c, 'manager');
+  const { pid } = await needOwner(c);
   await c.env.DB.prepare('DELETE FROM project_docs WHERE id = ? AND project_id = ?').bind(Number(c.req.param('did')), pid).run();
   return c.json({ ok: true });
 });

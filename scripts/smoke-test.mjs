@@ -58,7 +58,11 @@ const it = await guest('POST', '/p/1/intakes', { kind: 'yeu_cau_kh', content: 'K
 ok(it.status === 201, 'Thêm mục tiếp nhận');
 const fromIt = await guest('POST', '/p/1/tasks', { title: 'Đổi màu sơn', intake_id: it.data.id }, actor);
 ok(fromIt.status === 201 && fromIt.data.intake_id === it.data.id, 'Tạo việc từ mục tiếp nhận');
-ok((await guest('POST', '/p/1/docs', { kind: 'info', content: 'x' }, actor)).status === 403, 'Thành viên không sửa được Thông tin dự án');
+ok((await guest('POST', '/p/1/docs', { kind: 'info', content: 'x' })).status === 400, 'Chưa chọn tên thì không thêm được quy ước');
+const gdoc = await guest('POST', '/p/1/docs', { kind: 'convention', content: 'Quy ước do thành viên thêm' }, actor);
+ok(gdoc.status === 201 && gdoc.data.created_by === 'Trần Thị B', 'Thành viên thêm được quy ước, ghi tên người thêm');
+ok((await guest('PATCH', `/p/1/docs/${gdoc.data.id}`, { content: 'sửa' }, actor)).status === 403, 'Thành viên không sửa được quy ước');
+ok((await guest('DELETE', `/p/1/docs/${gdoc.data.id}`, {}, actor)).status === 403, 'Thành viên không xóa được quy ước');
 ok((await guest('POST', '/p/1/link/rotate', {})).status === 403, 'Thành viên không đổi được link');
 ok((await guest('POST', '/feedback', { content: 'Góp ý thử', created_by: 'Trần Thị B' })).status === 201, 'Gửi góp ý');
 
@@ -89,6 +93,8 @@ const img = await owner('POST', '/p/1/images', { data: PNG });
 ok(img.status === 201 && img.data.id > 0, 'Quản lý tải ảnh lên');
 const doc = await owner('POST', '/p/1/docs', { kind: 'convention', content: `Quy ước có ảnh\n[[img:${img.data.id}]]` });
 ok(doc.status === 201, 'Thêm quy ước có ảnh');
+ok((await owner('PATCH', `/p/1/docs/${gdoc.data.id}`, { content: 'Chủ web sửa' })).status === 200, 'Chủ web sửa được quy ước của thành viên');
+ok((await owner('DELETE', `/p/1/docs/${gdoc.data.id}`, {})).status === 200, 'Chủ web xóa được quy ước');
 const gimg = await guest('GET', `/p/1/images/${img.data.id}`);
 ok(gimg.status === 200 && gimg.data.byteLength > 60, 'Thành viên xem được ảnh');
 ok((await guest('GET', `/p/2/images/${img.data.id}`)).status === 403, 'Không xem ảnh qua dự án khác');

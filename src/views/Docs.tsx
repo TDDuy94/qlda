@@ -8,9 +8,10 @@ import { RichText, useImageInsert } from '../images';
 export function Docs() {
   const P = useP(); const ui = useUi();
   const pid = P.d.project.id;
-  const edit = P.isMgr;
+  // Mọi thành viên thêm được; chỉ chủ web sửa và xóa (máy chủ kiểm tra lại).
+  const edit = P.d.level === 'owner';
 
-  const form = (kind: Doc['kind'], d?: Doc) => ui.modal(close => <DocForm kind={kind} d={d} close={close} onSave={async body => {
+  const form = (kind: Doc['kind'], d?: Doc) => !P.myId ? ui.toast('Hãy chọn tên của bạn trước khi thêm') : ui.modal(close => <DocForm kind={kind} d={d} close={close} onSave={async body => {
     try {
       if (d) await api('PATCH', `/p/${pid}/docs/${d.id}`, body); else await api('POST', `/p/${pid}/docs`, { ...body, kind });
       await P.reload(); close(); ui.toast('Đã lưu');
@@ -25,10 +26,10 @@ export function Docs() {
     const arr = P.d.docs.filter(d => d.kind === kind);
     return (
       <div className="card">
-        <div className="section-title"><span>{title}</span>{edit && <button className="btn sm" onClick={() => form(kind)}>＋ Thêm</button>}</div>
+        <div className="section-title"><span>{title}</span><button className="btn sm" onClick={() => form(kind)}>＋ Thêm</button></div>
         {arr.map(d => (
           <div key={d.id} className="item" style={{ cursor: 'default' }}>
-            <div className="grow"><RichText pid={pid} text={d.content} />{d.url && <div className="m"><LinkOrPath v={d.url} /></div>}</div>
+            <div className="grow"><RichText pid={pid} text={d.content} />{d.url && <div className="m"><LinkOrPath v={d.url} /></div>}{d.created_by && <div className="m">Thêm bởi {d.created_by}</div>}</div>
             {edit && <span className="row-actions"><button className="btn sm" onClick={() => form(kind, d)}>Sửa</button><button className="btn sm" onClick={() => del(d)}>Xóa</button></span>}
           </div>))}
         {!arr.length && <div className="empty">Chưa có nội dung.</div>}
@@ -37,7 +38,7 @@ export function Docs() {
   };
   return (
     <>
-      <div className="head"><div><h1>Thông tin & Quy ước</h1><div className="sub">{edit ? 'Bạn sửa được vì là người quản lý dự án' : 'Chỉ người quản lý dự án sửa được'}</div></div></div>
+      <div className="head"><div><h1>Thông tin & Quy ước</h1><div className="sub">{edit ? 'Thành viên thêm được; bạn là chủ web nên sửa và xóa được' : 'Bạn thêm được nội dung mới; chỉ chủ web sửa và xóa'}</div></div></div>
       <div className="grid two"><List kind="info" title="Thông tin dự án" /><List kind="convention" title="Quy ước dự án" /></div>
     </>
   );
