@@ -255,6 +255,7 @@ svg.donut{width:170px;height:170px}
 .badge.late{background:var(--late-soft);color:var(--late)}
 .badge.today{background:var(--rework-soft);color:var(--rework)}
 .badge.soon{background:var(--review-soft);color:var(--review)}
+.badge.review{background:var(--review-soft);color:var(--review)}
 .empty.ok{color:var(--done)}
 .faint{color:var(--faint)}
 .ptable td{padding:9px 12px}.ptable th{padding:8px 12px}
@@ -294,3 +295,11 @@ select.cell option{color:var(--text);background:var(--surface);font-weight:400}
 .doc-content.mt6{margin-top:6px}
 .note .doc-img{max-height:220px}
 .intake .doc-content.c .doc-img{max-height:320px}
+/* Bảng Công việc: ngày bắt đầu trên, hạn hoàn thành dưới; Lưu ý nhiều dòng */
+.ttable .drange{display:inline-flex;flex-direction:column;align-items:center;gap:1px}
+.ttable .drange input.cell[type=date]{width:108px}
+.ttable .drange input.cell[type=date]+input.cell[type=date]{color:var(--text);font-weight:500}
+textarea.cell.note-cell{font:inherit;font-size:10px;line-height:1.35;width:130px;min-height:20px;resize:none;overflow:hidden;
+  border:1px solid transparent;border-radius:7px;padding:2px 4px;background:transparent;white-space:pre-wrap;word-break:break-word;text-align:left;display:block;margin:0 auto}
+textarea.cell.note-cell:hover{border-color:var(--line);background:var(--surface)}
+textarea.cell.note-cell:focus{outline:none;border-color:var(--accent);background:var(--surface)}

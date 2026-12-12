@@ -47,6 +47,9 @@ export function Dashboard() {
   const by = (k: StateKey) => R.filter(t => st.get(t.id) === k).length;
   const total = R.length, done = by('done'), late = R.filter(L.isLate).length, soon = R.filter(L.isSoon).length;
   const unassigned = R.filter(t => !t.assignee_id).length;
+  const noReviewer = R.filter(t => st.get(t.id) === 'review' && !t.reviewer_id).length;
+  // Việc (gốc và con) đang chờ kiểm có đề xuất người này làm người kiểm.
+  const toCheck = (id: number | null) => (id ? P.tasks.filter(t => t.reviewer_id === id && L.state(t) === 'review').length : 0);
   const pct = total ? Math.round((done / total) * 1000) / 10 : 0;
   const goto = (f: string) => go(`/p/${P.d.project.id}/cong-viec?loc=${f}`);
   const share = (n: number) => (total ? `${Math.round((n / total) * 100)}%` : '0%');
@@ -64,7 +67,7 @@ export function Dashboard() {
     { f: 'all', l: 'Tổng công việc', n: total, c: 'accent', ic: IC.all, h: `+${thisWeek} việc mới tuần này`, spark: created },
     { f: 'done', l: 'Hoàn thành', n: done, c: 'done', ic: IC.done, h: `${pct}% tổng số việc`, bar: done },
     { f: 'doing', l: 'Đang thực hiện', n: by('doing') + by('rework'), c: 'doing', ic: IC.doing, h: `${by('rework')} việc cần cập nhật`, bar: by('doing') + by('rework') },
-    { f: 'review', l: 'Chờ duyệt', n: by('review'), c: 'review', ic: IC.review, h: 'Chờ người quản lý duyệt', bar: by('review') },
+    { f: 'review', l: 'Chờ duyệt', n: by('review'), c: 'review', ic: IC.review, h: noReviewer ? `${noReviewer} việc chưa đề xuất người kiểm` : 'Chờ người kiểm duyệt', bar: by('review') },
     { f: 'unassigned', l: 'Chưa có người nhận', n: unassigned, c: 'unknown', ic: IC.none, h: 'Ai cũng nhận được', bar: unassigned },
     { f: 'late', l: 'Quá hạn', n: late, c: 'late', ic: IC.late, h: `${soon} việc sắp đến hạn`, bar: late, alert: late > 0 },
   ];
@@ -175,7 +178,7 @@ export function Dashboard() {
           <div className="legend">{ORDER.map(([k, l]) => <span key={k}><span className="dot" style={{ background: v(k) }} />{l}</span>)}</div>
         </div>
         <table className="ptable"><tbody>
-          <tr><th>Nhân sự</th><th style={{ width: '34%' }}>Cơ cấu công việc</th><th className="num">Hoàn thành</th><th className="num">Tổng</th><th className="num">Việc con</th><th className="num">Đang làm</th><th className="num">Chờ duyệt</th><th className="num">Quá hạn</th><th className="num">Sắp hạn</th></tr>
+          <tr><th>Nhân sự</th><th style={{ width: '34%' }}>Cơ cấu công việc</th><th className="num">Hoàn thành</th><th className="num">Tổng</th><th className="num">Việc con</th><th className="num">Đang làm</th><th className="num">Chờ duyệt</th><th className="num" title="Việc đang chờ kiểm có đề xuất người này làm người kiểm">Chờ kiểm</th><th className="num">Quá hạn</th><th className="num">Sắp hạn</th></tr>
           {people.map(({ id, name, T }) => {
             const n = (k: StateKey) => T.filter(t => L.state(t) === k).length;
             const p = T.length ? Math.round((n('done') / T.length) * 100) : 0;
@@ -189,6 +192,7 @@ export function Dashboard() {
                 <td className="num">{T.filter(t => t.parent_id).length || <span className="faint">0</span>}</td>
                 <td className="num">{n('doing') + n('rework') || <span className="faint">0</span>}</td>
                 <td className="num">{n('review') || <span className="faint">0</span>}</td>
+                <td className="num">{toCheck(id) ? <span className="badge review">{toCheck(id)}</span> : <span className="faint">0</span>}</td>
                 <td className="num">{lt ? <span className="badge late">{lt}</span> : <span className="faint">0</span>}</td>
                 <td className="num">{sn ? <span className="badge soon">{sn}</span> : <span className="faint">0</span>}</td>
               </tr>);

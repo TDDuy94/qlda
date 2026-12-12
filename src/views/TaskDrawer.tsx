@@ -56,15 +56,14 @@ export function TaskDrawer() {
 
   const actions: React.ReactNode[] = [];
   if (!t.assignee_id) actions.push(<ClaimButton key="claim" t={t} />);
-  if (t.assignee_id && ['doing', 'rework', 'unknown'].includes(s)) actions.push(<button key="fin" className="btn good" onClick={() => save({ status_id: statusDone?.id ?? null, review_id: null }, 'Đã báo hoàn thành, chờ người quản lý duyệt')}>✓ Báo hoàn thành</button>);
-  if (s === 'review' && P.isMgr) {
+  if (t.assignee_id && ['doing', 'rework', 'unknown'].includes(s)) actions.push(<button key="fin" className="btn good" onClick={() => save({ status_id: statusDone?.id ?? null, review_id: null }, 'Đã báo hoàn thành, chờ người kiểm duyệt')}>✓ Báo hoàn thành</button>);
+  if (s === 'review') {
     actions.push(<button key="ok" className="btn good" onClick={() => save({ review_id: rvDone?.id ?? null }, 'Đã duyệt hoàn thành')}>Duyệt hoàn thành</button>);
     actions.push(<button key="rw" className="btn" onClick={async () => {
       const r = await ui.ask('Cần cập nhật tiếp', { label: 'Lý do (người phụ trách sẽ thấy)', multiline: true });
       if (r) save({ review_id: rvRework?.id ?? null, review_note: r }, 'Đã trả lại cho người phụ trách');
     }}>Cần cập nhật tiếp</button>);
   }
-  if (s === 'review' && !P.isMgr) actions.push(<span key="wait" className="sub" style={{ alignSelf: 'center' }}>Đang chờ người quản lý duyệt</span>);
   if (t.assignee_id) actions.push(<button key="tr" className="btn" onClick={transfer}>⇄ Chuyển việc</button>);
   if (['doing', 'unknown', 'rework'].includes(s) && statusPaused) actions.push(<button key="pa" className="btn" onClick={() => save({ status_id: statusPaused.id })}>Tạm dừng</button>);
   if (s === 'paused' && statusDoing) actions.push(<button key="re" className="btn" onClick={() => save({ status_id: statusDoing.id })}>Tiếp tục</button>);
@@ -87,7 +86,7 @@ export function TaskDrawer() {
           <button className="x" onClick={close}>✕</button>
         </div>
         <div className="db">
-          {s === 'rework' && t.review_note && <div className="callout" style={{ marginBottom: 14, background: 'var(--rework-soft)', color: '#7c2d12' }}><b>Người quản lý yêu cầu cập nhật:</b> {t.review_note}</div>}
+          {s === 'rework' && t.review_note && <div className="callout" style={{ marginBottom: 14, background: 'var(--rework-soft)', color: '#7c2d12' }}><b>Người kiểm yêu cầu cập nhật:</b> {t.review_note}</div>}
           {edit ? <EditFields t={t} /> : (
             <div className="fields">
               <span className="k">Người phụ trách</span><span><Who id={t.assignee_id} name={P.name(t.assignee_id)} /></span>
@@ -95,8 +94,9 @@ export function TaskDrawer() {
               <span className="k">Ngày bắt đầu</span><span>{fmtDate(t.start_date) || '—'}</span>
               <span className="k">Hạn hoàn thành</span><span>{fmtDate(t.due_date) || '—'}</span>
               <span className="k">Ngày nộp hồ sơ</span><span>{fmtDate(t.submit_date) || '—'}</span>
-              <span className="k">Người kiểm</span><span>{L.value(t.review_id) || <span className="none">Chưa kiểm</span>} <span className="sub">· {P.d.members.filter(m => m.role === 'manager' && m.active).map(m => m.name).join(', ')}</span></span>
-              {t.note && <><span className="k">Lưu ý</span><span>{t.note}</span></>}
+              <span className="k">Người kiểm</span><span>{t.reviewer_id ? <Who id={t.reviewer_id} name={P.name(t.reviewer_id)} /> : <span className="none">Chưa đề xuất (ai trong dự án cũng kiểm được)</span>}</span>
+              <span className="k">Trạng thái người kiểm</span><span>{L.value(t.review_id) || <span className="none">Chưa kiểm</span>}</span>
+              {t.note && <><span className="k">Lưu ý</span><span style={{ whiteSpace: 'pre-wrap' }}>{t.note}</span></>}
             </div>)}
           {!edit && t.description && <div className="block"><h3>Mô tả</h3><div className="note">{t.description}</div></div>}
           {!edit && t.blocker && <div className="block"><h3>Vướng mắc</h3><div className="note">⚑ {t.blocker}</div></div>}
@@ -134,7 +134,8 @@ function describe(e: TaskEvent) {
   if (e.field === 'created') return 'Tạo việc';
   if (e.field === 'deleted') return 'Xóa việc';
   if (e.field === 'assignee_id') return e.old_value ? `Chuyển việc: ${e.old_value} → ${e.new_value ?? '(trống)'}` : `Giao cho ${e.new_value}`;
-  if (e.field === 'review_id') return e.new_value ? `Người kiểm: ${e.new_value}` : 'Chờ người kiểm duyệt';
+  if (e.field === 'review_id') return e.new_value ? `Trạng thái người kiểm: ${e.new_value}` : 'Chờ người kiểm duyệt';
+  if (e.field === 'reviewer_id') return e.new_value ? `Đề xuất người kiểm: ${e.new_value}` : 'Bỏ đề xuất người kiểm';
   if (e.field === 'archived_at') return e.new_value === 'Đã lưu trữ' ? 'Lưu trữ việc' : 'Khôi phục việc';
   if (e.field === 'links') return 'Cập nhật tài liệu liên quan';
   return <>{e.label}: <span className="diff">{e.old_value || '(trống)'}</span> → {e.new_value || '(trống)'}</>;
@@ -161,7 +162,9 @@ function EditFields({ t }: { t: Task }) {
       <span className="k">Ngày nộp hồ sơ</span><input className="input" type="date" value={t.submit_date ?? ''} onChange={e => save({ submit_date: e.target.value || null })} />
       <span className="k">Mô tả</span><textarea className="input" style={{ minHeight: 70 }} value={text.description} onChange={e => setText({ ...text, description: e.target.value })} onBlur={blur('description')} />
       <span className="k">Vướng mắc</span><textarea className="input" style={{ minHeight: 60 }} value={text.blocker} onChange={e => setText({ ...text, blocker: e.target.value })} onBlur={blur('blocker')} />
-      <span className="k">Lưu ý</span><input className="input" value={text.note} onChange={e => setText({ ...text, note: e.target.value })} onBlur={blur('note')} />
+      {P.isMgr && <><span className="k">Người kiểm</span>
+        <select className="input" value={t.reviewer_id ?? ''} onChange={e => save({ reviewer_id: num(e.target.value) })}><option value="">Chưa đề xuất</option>{P.d.members.filter(m => m.active || m.id === t.reviewer_id).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select></>}
+      <span className="k">Lưu ý</span><textarea className="input" style={{ minHeight: 60 }} value={text.note} onChange={e => setText({ ...text, note: e.target.value })} onBlur={blur('note')} />
     </div>
   );
 }

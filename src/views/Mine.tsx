@@ -14,7 +14,8 @@ export function Mine() {
   const doing = rest.filter(t => L.state(t) === 'doing' && !L.isLate(t) && !L.isSoon(t));
   const review = rest.filter(t => L.state(t) === 'review');
   const other = rest.filter(t => ['paused', 'unknown'].includes(L.state(t)) && !L.isLate(t) && !L.isSoon(t));
-  const approve = P.isMgr ? P.tasks.filter(t => L.state(t) === 'review') : [];
+  // Việc chờ kiểm có đề xuất bạn; người quản lý thấy thêm các việc chờ kiểm chưa đề xuất ai.
+  const approve = P.tasks.filter(t => L.state(t) === 'review' && (t.reviewer_id === P.myId || (P.isMgr && !t.reviewer_id)));
 
   const Sec = ({ title, arr, hint }: { title: string; arr: Task[]; hint?: (t: Task) => React.ReactNode }) => (
     <>
@@ -41,7 +42,7 @@ export function Mine() {
           <Sec title="Đang làm" arr={doing} />
         </div>
         <div className="card">
-          {P.isMgr && <Sec title="Chờ bạn duyệt" arr={approve} hint={t => <span>{P.name(t.assignee_id)}</span>} />}
+          {(P.isMgr || approve.length > 0) && <Sec title="Chờ bạn kiểm" arr={approve} hint={t => <span>{P.name(t.assignee_id)}</span>} />}
           <Sec title="Đã báo hoàn thành, chờ duyệt" arr={review} />
           <Sec title="Tạm dừng / chưa xác định" arr={other} />
         </div>

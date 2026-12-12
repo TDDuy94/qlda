@@ -133,7 +133,7 @@ async function loadTaskOut(c: C, pid: number, id: number) {
 
 const FIELD_LABEL: Record<string, string> = {
   title: 'Tên công việc', description: 'Mô tả', assignee_id: 'Người phụ trách', priority_id: 'Mức ưu tiên', status_id: 'Trạng thái',
-  review_id: 'Trạng thái người kiểm', review_note: 'Ghi chú người kiểm', start_date: 'Ngày bắt đầu', due_date: 'Hạn hoàn thành', submit_date: 'Ngày nộp hồ sơ',
+  reviewer_id: 'Người kiểm', review_id: 'Trạng thái người kiểm', review_note: 'Ghi chú người kiểm', start_date: 'Ngày bắt đầu', due_date: 'Hạn hoàn thành', submit_date: 'Ngày nộp hồ sơ',
   note: 'Lưu ý', blocker: 'Vướng mắc', links: 'Tài liệu liên quan', archived: 'Lưu trữ',
 };
 
@@ -161,12 +161,15 @@ project.patch('/:pid/tasks/:tid', async c => {
   }
   if ('priority_id' in b) next.priority_id = checkCat(cats, b.priority_id, 'priority');
   if ('status_id' in b) next.status_id = checkCat(cats, b.status_id, 'status');
-  if ('review_id' in b) {
-    const r = checkCat(cats, b.review_id, 'review');
-    if (!mgr && r !== null) fail(403, 'Chỉ người quản lý dự án được duyệt công việc');
-    next.review_id = r;
+  // Người quản lý đề xuất người kiểm; trạng thái người kiểm thì ai trong dự án cũng đổi được.
+  if ('reviewer_id' in b) {
+    if (!mgr) fail(403, 'Chỉ người quản lý dự án được đề xuất người kiểm');
+    const r = b.reviewer_id ? Number(b.reviewer_id) : null;
+    if (r && !(await memberIds(c, pid)).has(r)) fail(400, 'Người kiểm phải là thành viên trong dự án');
+    next.reviewer_id = r;
   }
-  if ('review_note' in b) { if (!mgr) fail(403, 'Chỉ người quản lý dự án được ghi chú duyệt'); next.review_note = str(b.review_note, 1000); }
+  if ('review_id' in b) next.review_id = checkCat(cats, b.review_id, 'review');
+  if ('review_note' in b) next.review_note = str(b.review_note, 1000);
   if ('archived' in b) {
     if (b.archived) next.archived_at = t.archived_at ?? new Date().toISOString();
     else { if (!mgr) fail(403, 'Chỉ người quản lý dự án được khôi phục việc đã lưu trữ'); next.archived_at = null; }
@@ -180,7 +183,7 @@ project.patch('/:pid/tasks/:tid', async c => {
   if (!changed.length) return c.json(await loadTaskOut(c, pid, t.id));
 
   const display = async (k: string, v: any) => {
-    if (k === 'assignee_id') return personName(c, v);
+    if (k === 'assignee_id' || k === 'reviewer_id') return personName(c, v);
     if (['priority_id', 'status_id', 'review_id'].includes(k)) return catName(v);
     if (k === 'archived_at') return v ? 'Đã lưu trữ' : 'Đang dùng';
     if (k === 'links') return JSON.parse(v).join('\n');

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useP } from '../project';
 import { useUi, Warn, tone, memberCellStyle } from '../ui';
 import type { Logic } from '../logic';
@@ -31,7 +31,7 @@ export function ClaimButton({ t }: { t: Task }) {
 }
 
 // Một dòng của bảng, cột giống Google Sheet. Các ô chọn sửa ngay tại chỗ; bấm tên việc để mở chi tiết.
-// Trạng thái người kiểm chỉ người quản lý đổi được (máy chủ cũng kiểm tra).
+// Người kiểm do người quản lý đề xuất; trạng thái người kiểm thì ai trong dự án cũng đổi được.
 const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
 const num = (v: string) => (v ? Number(v) : null);
 
@@ -69,12 +69,14 @@ function Row({ t, sub, nested }: { t: Task; sub?: boolean; nested: boolean }) {
         <td onClick={stop}><select className={sel(t.status_id)} value={t.status_id ?? ''} onChange={e => save({ status_id: num(e.target.value) })}>
           <option value="">Chưa xác định</option>{of('status').map(c => <option key={c.id} value={c.id}>{c.value}</option>)}</select></td>
         <td onClick={stop}>{P.isMgr
-          ? <select className={sel(t.review_id)} value={t.review_id ?? ''} onChange={e => setReview(e.target.value)}>
-              <option value="">Chưa kiểm</option>{of('review').map(c => <option key={c.id} value={c.id}>{c.value}</option>)}</select>
-          : <span className={`cell ro ${sel(t.review_id)}`} title="Chỉ người quản lý dự án đổi được">{L.value(t.review_id) || 'Chưa kiểm'}</span>}</td>
+          ? <select className={`cell ${t.reviewer_id ? 'who-cell' : 's-none'}`} style={memberCellStyle(t.reviewer_id)} value={t.reviewer_id ?? ''} onChange={e => save({ reviewer_id: num(e.target.value) })}>
+              <option value="">Chưa đề xuất</option>
+              {P.d.members.filter(m => m.active || m.id === t.reviewer_id).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select>
+          : <span className={`cell ro ${t.reviewer_id ? 'who-cell' : 's-none'}`} style={memberCellStyle(t.reviewer_id)} title="Người quản lý dự án đề xuất người kiểm">{P.name(t.reviewer_id) || 'Chưa đề xuất'}</span>}</td>
+        <td onClick={stop}><select className={sel(t.review_id)} value={t.review_id ?? ''} onChange={e => setReview(e.target.value)}>
+          <option value="">Chưa kiểm</option>{of('review').map(c => <option key={c.id} value={c.id}>{c.value}</option>)}</select></td>
         <td onClick={stop}><span className="drange">
           <input className="cell" type="date" title="Ngày bắt đầu" value={t.start_date ?? ''} onChange={e => save({ start_date: e.target.value || null })} />
-          <span className="faint">→</span>
           <input className="cell" type="date" title="Hạn hoàn thành" value={t.due_date ?? ''} onChange={e => save({ due_date: e.target.value || null })} />
         </span></td>
         <td><Warn t={t} L={L} /></td>
@@ -92,9 +94,14 @@ function NoteCell({ t }: { t: Task }) {
   const P = useP();
   const [v, setV] = useState(t.note);
   useEffect(() => setV(t.note), [t.note]);
+  const ref = useRef<HTMLTextAreaElement>(null);
+  // Ô tự cao theo nội dung để thấy hết các dòng.
+  useLayoutEffect(() => { const el = ref.current; if (el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; } }, [v]);
   const commit = () => { if (v !== t.note) P.saveTask(t, { note: v }, 'Đã lưu'); };
-  return <input className="cell note" value={v} placeholder="—" onChange={e => setV(e.target.value)} onBlur={commit}
-    onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setV(t.note); }} />;
+  // Enter xuống dòng; Ctrl+Enter hoặc bấm ra ngoài để lưu; Esc bỏ thay đổi.
+  return <textarea ref={ref} className="cell note-cell" rows={1} value={v} placeholder="—" title="Enter để xuống dòng, Ctrl+Enter để lưu"
+    onChange={e => setV(e.target.value)} onBlur={commit}
+    onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) e.currentTarget.blur(); if (e.key === 'Escape') setV(t.note); }} />;
 }
 
 export function Tasks() {
@@ -134,9 +141,9 @@ export function Tasks() {
       </div>
       <div className="card" style={{ overflow: 'auto' }}>
         <table className="ttable"><tbody>
-          <tr><th>Tên công việc</th><th>Người phụ trách</th><th>Mức ưu tiên</th><th>Trạng thái</th><th>Trạng thái người kiểm</th><th>Bắt đầu → Hạn hoàn thành</th><th>Cảnh báo</th><th>Nộp hồ sơ</th><th>Lưu ý</th>{P.isMgr && <th>Xóa</th>}</tr>
+          <tr><th>Tên công việc</th><th>Người phụ trách</th><th>Mức ưu tiên</th><th>Trạng thái</th><th>Người kiểm</th><th>Trạng thái người kiểm</th><th>Bắt đầu<br />Hạn hoàn thành</th><th>Cảnh báo</th><th>Nộp hồ sơ</th><th>Lưu ý</th>{P.isMgr && <th>Xóa</th>}</tr>
           {list.map(t => <Row key={t.id} t={t} nested={nested} />)}
-          {!list.length && <tr><td colSpan={P.isMgr ? 10 : 9} className="empty">Không có việc nào khớp bộ lọc.</td></tr>}
+          {!list.length && <tr><td colSpan={P.isMgr ? 11 : 10} className="empty">Không có việc nào khớp bộ lọc.</td></tr>}
         </tbody></table>
       </div>
     </>
