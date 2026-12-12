@@ -303,3 +303,19 @@ textarea.cell.note-cell{font:inherit;font-size:10px;line-height:1.35;width:130px
   border:1px solid transparent;border-radius:7px;padding:2px 4px;background:transparent;white-space:pre-wrap;word-break:break-word;text-align:left;display:block;margin:0 auto}
 textarea.cell.note-cell:hover{border-color:var(--line);background:var(--surface)}
 textarea.cell.note-cell:focus{outline:none;border-color:var(--accent);background:var(--surface)}
+/* Bảng Công việc: dòng quá hạn tô đỏ, đến hạn hôm nay tô cam, sắp đến hạn vạch vàng; việc cha có việc con quá hạn vạch đỏ */
+.ttable tr.w-late>td{background:color-mix(in srgb,var(--late) 9%,var(--surface))}
+.ttable tr.w-today>td{background:color-mix(in srgb,var(--rework) 8%,var(--surface))}
+.ttable tr.w-late:hover>td{background:color-mix(in srgb,var(--late) 15%,var(--surface))}
+.ttable tr.w-today:hover>td{background:color-mix(in srgb,var(--rework) 13%,var(--surface))}
+.ttable tr.w-late>td:first-child,.ttable tr.w-kid-late>td:first-child{box-shadow:inset 4px 0 0 var(--late)}
+.ttable tr.w-today>td:first-child{box-shadow:inset 4px 0 0 var(--rework)}
+.ttable tr.w-soon>td:first-child,.ttable tr.w-kid-soon>td:first-child{box-shadow:inset 4px 0 0 var(--review)}
+.ttable tr.w-late .drange input+input{color:var(--late);font-weight:700}
+.ttable tr.w-today .drange input+input{color:var(--rework);font-weight:700}
+.ttable .warn.late,.ttable .warn.today,.ttable .warn.soon{display:inline-block;font-size:10.5px;padding:2px 7px;border-radius:999px}
+.ttable .warn.late{background:var(--late);color:#fff}
+.ttable .warn.today{background:var(--rework-soft)}
+.ttable .warn.soon{background:var(--review-soft)}
+.ttable .warn.kid{display:block;width:max-content;margin:2px auto 0}
+.ttable .warn:empty{display:none}

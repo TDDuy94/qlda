@@ -44,6 +44,11 @@ function Row({ t, sub, nested }: { t: Task; sub?: boolean; nested: boolean }) {
   const K = nested && !sub ? P.kids(t) : [];
   const dn = K.filter(x => L.state(x) === 'done').length;
   const sel = (id: number | null) => `cell s-${id ? tone(byId(id), cats) : 'none'}`;
+  // Tô màu dòng theo cảnh báo hạn; việc cha báo thêm số việc con quá hạn / sắp đến hạn.
+  const w = L.warn(t).c;
+  const allKids = t.parent_id ? [] : P.kids(t);
+  const kLate = allKids.filter(L.isLate).length, kSoon = allKids.filter(L.isSoon).length;
+  const rowTone = w !== 'ok' ? w : kLate ? 'kid-late' : kSoon ? 'kid-soon' : '';
   const setReview = async (v: string) => {
     const c = byId(num(v));
     if (c?.meaning === 'rework') {
@@ -53,7 +58,7 @@ function Row({ t, sub, nested }: { t: Task; sub?: boolean; nested: boolean }) {
   };
   return (
     <>
-      <tr className={`row ${sub ? 'sub-row' : ''}`} onClick={() => P.openTask(t.id)}>
+      <tr className={`row ${sub ? 'sub-row' : ''} ${rowTone ? 'w-' + rowTone : ''}`} onClick={() => P.openTask(t.id)}>
         <td className="title-cell">{t.title}{t.parent_id && !sub ? <small>việc con của: {P.tasks.find(x => x.id === t.parent_id)?.title}</small> : null}
           {K.length > 0 && <small>{dn}/{K.length} việc con xong</small>}
           {t.blocker && <small style={{ color: 'var(--rework)' }}>⚑ {t.blocker}</small>}</td>
@@ -75,7 +80,9 @@ function Row({ t, sub, nested }: { t: Task; sub?: boolean; nested: boolean }) {
           <input className="cell" type="date" title="Ngày bắt đầu" value={t.start_date ?? ''} onChange={e => save({ start_date: e.target.value || null })} />
           <input className="cell" type="date" title="Hạn hoàn thành" value={t.due_date ?? ''} onChange={e => save({ due_date: e.target.value || null })} />
         </span></td>
-        <td><Warn t={t} L={L} /></td>
+        <td><Warn t={t} L={L} />
+          {kLate > 0 && <span className="warn late kid">{kLate} việc con quá hạn</span>}
+          {kSoon > 0 && <span className="warn soon kid">{kSoon} việc con sắp đến hạn</span>}</td>
         <td onClick={stop}><input className="cell" type="date" title="Ngày nộp hồ sơ" value={t.submit_date ?? ''} onChange={e => save({ submit_date: e.target.value || null })} /></td>
         <td onClick={stop}><NoteCell t={t} /></td>
         {/* Cột Xóa: chỉ người quản lý thấy; nút chỉ có ở việc đã hoàn thành hoặc đã lưu trữ */}
