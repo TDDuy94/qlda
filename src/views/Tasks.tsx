@@ -31,7 +31,7 @@ export function ClaimButton({ t }: { t: Task }) {
 }
 
 // Một dòng của bảng, cột giống Google Sheet. Các ô chọn sửa ngay tại chỗ; bấm tên việc để mở chi tiết.
-// Người kiểm do người quản lý đề xuất; trạng thái người kiểm thì ai trong dự án cũng đổi được.
+// Ai kiểm thì tự chọn tên mình ở cột Người kiểm; trạng thái người kiểm thì ai trong dự án cũng đổi được.
 const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
 const num = (v: string) => (v ? Number(v) : null);
 
@@ -68,11 +68,7 @@ function Row({ t, sub, nested }: { t: Task; sub?: boolean; nested: boolean }) {
           <option value="">Chưa có</option>{of('priority').map(c => <option key={c.id} value={c.id}>{c.value}</option>)}</select></td>
         <td onClick={stop}><select className={sel(t.status_id)} value={t.status_id ?? ''} onChange={e => save({ status_id: num(e.target.value) })}>
           <option value="">Chưa xác định</option>{of('status').map(c => <option key={c.id} value={c.id}>{c.value}</option>)}</select></td>
-        <td onClick={stop}>{P.isMgr
-          ? <select className={`cell ${t.reviewer_id ? 'who-cell' : 's-none'}`} style={memberCellStyle(t.reviewer_id)} value={t.reviewer_id ?? ''} onChange={e => save({ reviewer_id: num(e.target.value) })}>
-              <option value="">Chưa đề xuất</option>
-              {P.d.members.filter(m => m.active || m.id === t.reviewer_id).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select>
-          : <span className={`cell ro ${t.reviewer_id ? 'who-cell' : 's-none'}`} style={memberCellStyle(t.reviewer_id)} title="Người quản lý dự án đề xuất người kiểm">{P.name(t.reviewer_id) || 'Chưa đề xuất'}</span>}</td>
+        <td onClick={stop}><ReviewerCell t={t} /></td>
         <td onClick={stop}><select className={sel(t.review_id)} value={t.review_id ?? ''} onChange={e => setReview(e.target.value)}>
           <option value="">Chưa kiểm</option>{of('review').map(c => <option key={c.id} value={c.id}>{c.value}</option>)}</select></td>
         <td onClick={stop}><span className="drange">
@@ -88,6 +84,21 @@ function Row({ t, sub, nested }: { t: Task; sub?: boolean; nested: boolean }) {
       {K.map(k => <Row key={k.id} t={k} sub nested={nested} />)}
     </>
   );
+}
+
+// Người kiểm tự chọn tên mình; người quản lý chọn được bất kỳ ai. Ô của người khác đã nhận kiểm thì chỉ xem.
+export function ReviewerCell({ t, className = 'cell' }: { t: Task; className?: string }) {
+  const P = useP();
+  const mine = t.reviewer_id === P.myId;
+  const canPick = P.isMgr || !t.reviewer_id || mine;
+  const opts = P.d.members.filter(m => P.isMgr ? m.active || m.id === t.reviewer_id : m.id === P.myId || m.id === t.reviewer_id);
+  return (
+    <select className={`${className} ${t.reviewer_id ? 'who-cell' : 's-none'}`} style={memberCellStyle(t.reviewer_id)} value={t.reviewer_id ?? ''}
+      disabled={!canPick || !P.myId} title={canPick ? 'Ai kiểm việc này thì chọn tên mình' : 'Chỉ người kiểm hoặc người quản lý đổi được'}
+      onChange={e => P.saveTask(t, { reviewer_id: e.target.value ? Number(e.target.value) : null }, 'Đã lưu')}>
+      <option value="">Chưa có người kiểm</option>
+      {opts.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+    </select>);
 }
 
 function NoteCell({ t }: { t: Task }) {
@@ -113,11 +124,13 @@ export function Tasks() {
   useEffect(() => setFilter(initial), [initial]);
 
   const fn = (FILTERS.find(x => x[0] === filter) ?? FILTERS[0])[2];
-  const base = filter === 'review' ? P.tasks : P.roots; // chờ duyệt: hiện cả việc con
+  // Tất cả và Chưa nhận: việc gốc, việc con xếp dưới việc cha. Các bộ lọc khác xét cả việc con (hiện riêng từng dòng).
+  const flat = (k: string) => k !== 'all' && k !== 'unassigned';
+  const base = flat(filter) ? P.tasks : P.roots;
   const sortKey = (t: Task) => (L.state(t) === 'done' ? '2' : '1') + (t.due_date ?? '9999');
   const list = base.filter(t => fn(t, L) && (who === 'all' || t.assignee_id === Number(who)) && (!q || t.title.toLowerCase().includes(q.toLowerCase())))
     .sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
-  const nested = filter !== 'review';
+  const nested = !flat(filter);
 
   return (
     <>
@@ -136,7 +149,7 @@ export function Tasks() {
       <div className="chips" style={{ marginBottom: 12 }}>
         {FILTERS.map(([k, l, f]) => (
           <button key={k} className={`chip ${filter === k ? 'on' : ''}`} onClick={() => setFilter(k)}>
-            {l}<span className="count">{(k === 'review' ? P.tasks : P.roots).filter(t => f(t, L)).length}</span>
+            {l}<span className="count">{(flat(k) ? P.tasks : P.roots).filter(t => f(t, L)).length}</span>
           </button>))}
       </div>
       <div className="card" style={{ overflow: 'auto' }}>

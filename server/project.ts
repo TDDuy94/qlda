@@ -161,11 +161,12 @@ project.patch('/:pid/tasks/:tid', async c => {
   }
   if ('priority_id' in b) next.priority_id = checkCat(cats, b.priority_id, 'priority');
   if ('status_id' in b) next.status_id = checkCat(cats, b.status_id, 'status');
-  // Người quản lý đề xuất người kiểm; trạng thái người kiểm thì ai trong dự án cũng đổi được.
+  // Người kiểm tự chọn tên mình (hoặc bỏ tên mình); người quản lý chọn được bất kỳ thành viên nào.
+  // Trạng thái người kiểm thì ai trong dự án cũng đổi được.
   if ('reviewer_id' in b) {
-    if (!mgr) fail(403, 'Chỉ người quản lý dự án được đề xuất người kiểm');
     const r = b.reviewer_id ? Number(b.reviewer_id) : null;
     if (r && !(await memberIds(c, pid)).has(r)) fail(400, 'Người kiểm phải là thành viên trong dự án');
+    if (!mgr && r !== actor.personId && !(r === null && t.reviewer_id === actor.personId)) fail(403, 'Chỉ tự chọn hoặc bỏ tên của chính bạn ở cột Người kiểm');
     next.reviewer_id = r;
   }
   if ('review_id' in b) next.review_id = checkCat(cats, b.review_id, 'review');

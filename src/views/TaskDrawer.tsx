@@ -6,7 +6,7 @@ import { fmtDate, fmtTime } from '../logic';
 import { INTAKE_KINDS } from '../../shared/defaults';
 import type { Task, TaskEvent } from '../types';
 import { TaskForm } from './TaskForm';
-import { ClaimButton } from './Tasks';
+import { ClaimButton, ReviewerCell } from './Tasks';
 import { RichText } from '../images';
 
 // Bảng chi tiết công việc: thông tin, việc con, lịch sử và các nút thao tác.
@@ -94,7 +94,7 @@ export function TaskDrawer() {
               <span className="k">Ngày bắt đầu</span><span>{fmtDate(t.start_date) || '—'}</span>
               <span className="k">Hạn hoàn thành</span><span>{fmtDate(t.due_date) || '—'}</span>
               <span className="k">Ngày nộp hồ sơ</span><span>{fmtDate(t.submit_date) || '—'}</span>
-              <span className="k">Người kiểm</span><span>{t.reviewer_id ? <Who id={t.reviewer_id} name={P.name(t.reviewer_id)} /> : <span className="none">Chưa đề xuất (ai trong dự án cũng kiểm được)</span>}</span>
+              <span className="k">Người kiểm</span><span><ReviewerCell t={t} className="input" /></span>
               <span className="k">Trạng thái người kiểm</span><span>{L.value(t.review_id) || <span className="none">Chưa kiểm</span>}</span>
               {t.note && <><span className="k">Lưu ý</span><span style={{ whiteSpace: 'pre-wrap' }}>{t.note}</span></>}
             </div>)}
@@ -135,7 +135,7 @@ function describe(e: TaskEvent) {
   if (e.field === 'deleted') return 'Xóa việc';
   if (e.field === 'assignee_id') return e.old_value ? `Chuyển việc: ${e.old_value} → ${e.new_value ?? '(trống)'}` : `Giao cho ${e.new_value}`;
   if (e.field === 'review_id') return e.new_value ? `Trạng thái người kiểm: ${e.new_value}` : 'Chờ người kiểm duyệt';
-  if (e.field === 'reviewer_id') return e.new_value ? `Đề xuất người kiểm: ${e.new_value}` : 'Bỏ đề xuất người kiểm';
+  if (e.field === 'reviewer_id') return e.new_value ? `Người kiểm: ${e.new_value}` : 'Bỏ tên người kiểm';
   if (e.field === 'archived_at') return e.new_value === 'Đã lưu trữ' ? 'Lưu trữ việc' : 'Khôi phục việc';
   if (e.field === 'links') return 'Cập nhật tài liệu liên quan';
   return <>{e.label}: <span className="diff">{e.old_value || '(trống)'}</span> → {e.new_value || '(trống)'}</>;
@@ -162,8 +162,6 @@ function EditFields({ t }: { t: Task }) {
       <span className="k">Ngày nộp hồ sơ</span><input className="input" type="date" value={t.submit_date ?? ''} onChange={e => save({ submit_date: e.target.value || null })} />
       <span className="k">Mô tả</span><textarea className="input" style={{ minHeight: 70 }} value={text.description} onChange={e => setText({ ...text, description: e.target.value })} onBlur={blur('description')} />
       <span className="k">Vướng mắc</span><textarea className="input" style={{ minHeight: 60 }} value={text.blocker} onChange={e => setText({ ...text, blocker: e.target.value })} onBlur={blur('blocker')} />
-      {P.isMgr && <><span className="k">Người kiểm</span>
-        <select className="input" value={t.reviewer_id ?? ''} onChange={e => save({ reviewer_id: num(e.target.value) })}><option value="">Chưa đề xuất</option>{P.d.members.filter(m => m.active || m.id === t.reviewer_id).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select></>}
       <span className="k">Lưu ý</span><textarea className="input" style={{ minHeight: 60 }} value={text.note} onChange={e => setText({ ...text, note: e.target.value })} onBlur={blur('note')} />
     </div>
   );

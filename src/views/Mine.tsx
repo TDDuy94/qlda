@@ -14,7 +14,7 @@ export function Mine() {
   const doing = rest.filter(t => L.state(t) === 'doing' && !L.isLate(t) && !L.isSoon(t));
   const review = rest.filter(t => L.state(t) === 'review');
   const other = rest.filter(t => ['paused', 'unknown'].includes(L.state(t)) && !L.isLate(t) && !L.isSoon(t));
-  // Việc chờ kiểm có đề xuất bạn; người quản lý thấy thêm các việc chờ kiểm chưa đề xuất ai.
+  // Việc chờ kiểm bạn đã nhận kiểm; người quản lý thấy thêm các việc chờ kiểm chưa có người kiểm.
   const approve = P.tasks.filter(t => L.state(t) === 'review' && (t.reviewer_id === P.myId || (P.isMgr && !t.reviewer_id)));
 
   const Sec = ({ title, arr, hint }: { title: string; arr: Task[]; hint?: (t: Task) => React.ReactNode }) => (
