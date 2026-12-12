@@ -3,10 +3,10 @@ import { Pill, Prio } from '../ui';
 import { fmtDate } from '../logic';
 import type { Task } from '../types';
 
-export function Mine() {
-  const P = useP(); const { L } = P;
-  if (!P.myId) return <div className="empty">Chọn tên để xem việc của bạn.</div>;
-  const all = P.tasks.filter(t => t.assignee_id === P.myId);
+// Chia việc của người đang dùng thành các nhóm. Dùng chung cho trang Việc của tôi và nhãn số trên tab.
+export function myGroups(P: ReturnType<typeof useP>) {
+  const { L } = P;
+  const all = P.myId ? P.tasks.filter(t => t.assignee_id === P.myId) : [];
   const newly = all.filter(t => !P.seen(t));
   const rest = all.filter(t => !newly.includes(t));
   const rework = rest.filter(t => L.state(t) === 'rework');
@@ -15,7 +15,16 @@ export function Mine() {
   const review = rest.filter(t => L.state(t) === 'review');
   const other = rest.filter(t => ['paused', 'unknown'].includes(L.state(t)) && !L.isLate(t) && !L.isSoon(t));
   // Việc chờ kiểm bạn đã nhận kiểm; người quản lý thấy thêm các việc chờ kiểm chưa có người kiểm.
-  const approve = P.tasks.filter(t => L.state(t) === 'review' && (t.reviewer_id === P.myId || (P.isMgr && !t.reviewer_id)));
+  const approve = P.myId ? P.tasks.filter(t => L.state(t) === 'review' && (t.reviewer_id === P.myId || (P.isMgr && !t.reviewer_id))) : [];
+  // Số trên tab: các việc cần bạn xử lý ngay (mới giao, cần cập nhật lại, quá hạn / sắp đến hạn, chờ bạn kiểm).
+  const attention = new Set([...newly, ...rework, ...urgent, ...approve].map(t => t.id)).size;
+  return { newly, rework, urgent, doing, review, other, approve, attention };
+}
+
+export function Mine() {
+  const P = useP(); const { L } = P;
+  if (!P.myId) return <div className="empty">Chọn tên để xem việc của bạn.</div>;
+  const { newly, rework, urgent, doing, review, other, approve } = myGroups(P);
 
   const Sec = ({ title, arr, hint }: { title: string; arr: Task[]; hint?: (t: Task) => React.ReactNode }) => (
     <>

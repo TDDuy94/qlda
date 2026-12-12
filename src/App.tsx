@@ -6,7 +6,7 @@ import { useUi, Avatar } from './ui';
 import { ProjectProvider, useP } from './project';
 import { Dashboard } from './views/Dashboard';
 import { Tasks } from './views/Tasks';
-import { Mine } from './views/Mine';
+import { Mine, myGroups } from './views/Mine';
 import { IntakeView } from './views/Intake';
 import { Docs } from './views/Docs';
 import { FeedbackView } from './views/Feedback';
@@ -124,7 +124,7 @@ let currentView = 'tong-quan';
 function ProjectTabs() {
   const P = useP();
   const items = VIEWS.filter(v => !v.mgr || P.isMgr);
-  const mineBadge = P.tasks.filter(t => t.assignee_id === P.myId && (!P.seen(t) || P.L.state(t) === 'rework')).length;
+  const mineBadge = myGroups(P).attention;
   const badge: Record<string, number> = { 'viec-cua-toi': mineBadge, 'tiep-nhan': P.d.intakes.filter(i => i.status === 'new').length };
   return (
     <nav className="tabs">{items.map(v => (
