@@ -128,13 +128,12 @@ function SecHead({ sid, cols, closed, toggle }: { sid: number | null; cols: numb
   const P = useP(); const ui = useUi(); const { L } = P;
   const s = P.sections.find(x => x.id === sid);
   const R = P.roots.filter(t => P.secOf(t) === sid), T = P.tasks.filter(t => P.secOf(t) === sid);
-  const dn = R.filter(t => L.state(t) === 'done').length, lt = T.filter(L.isLate).length;
+  const lt = T.filter(L.isLate).length;
   return (
     <tr className={`sec-head ${closed ? 'closed' : ''}`} onClick={toggle} title={closed ? 'Bấm để mở khối' : 'Bấm để thu gọn khối'}><td colSpan={cols}><div className="sh">
       <span className="chev">{closed ? '▸' : '▾'}</span>
       {s ? <SecTag id={sid} sections={P.sections} className="sec-tag lg" /> : <b>Chưa có hạng mục</b>}
-      <span className="st"><span>{R.length} việc</span><span>{dn} xong</span>{lt > 0 && <span className="late">{lt} quá hạn</span>}</span>
-      {R.length > 0 && <><div className="progress"><i style={{ width: `${(dn / R.length) * 100}%` }} /></div><b>{Math.round((dn / R.length) * 100)}%</b></>}
+      <span className="st"><span>{R.length} việc</span>{lt > 0 && <span className="late">{lt} quá hạn</span>}</span>
       <span className="spacer" />
       {s && <button className="btn sm" onClick={e => { e.stopPropagation(); ui.modal(c => <TaskForm close={c} sectionId={s.id} />); }}>＋ Thêm việc vào {s.value}</button>}
     </div></td></tr>);
