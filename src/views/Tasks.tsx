@@ -123,18 +123,20 @@ function NoteCell({ t }: { t: Task }) {
 }
 
 // Khối việc của một hạng mục trong bảng (tab "Tất cả"): dòng tiêu đề kèm số liệu và nút thêm việc vào hạng mục.
-function SecHead({ sid, cols }: { sid: number | null; cols: number }) {
+// Bấm dòng tiêu đề để thu gọn hoặc mở khối.
+function SecHead({ sid, cols, closed, toggle }: { sid: number | null; cols: number; closed: boolean; toggle: () => void }) {
   const P = useP(); const ui = useUi(); const { L } = P;
   const s = P.sections.find(x => x.id === sid);
   const R = P.roots.filter(t => P.secOf(t) === sid), T = P.tasks.filter(t => P.secOf(t) === sid);
   const dn = R.filter(t => L.state(t) === 'done').length, lt = T.filter(L.isLate).length;
   return (
-    <tr className="sec-head"><td colSpan={cols}><div className="sh">
+    <tr className={`sec-head ${closed ? 'closed' : ''}`} onClick={toggle} title={closed ? 'Bấm để mở khối' : 'Bấm để thu gọn khối'}><td colSpan={cols}><div className="sh">
+      <span className="chev">{closed ? '▸' : '▾'}</span>
       {s ? <SecTag id={sid} sections={P.sections} className="sec-tag lg" /> : <b>Chưa có hạng mục</b>}
       <span className="st"><span>{R.length} việc</span><span>{dn} xong</span>{lt > 0 && <span className="late">{lt} quá hạn</span>}</span>
       {R.length > 0 && <><div className="progress"><i style={{ width: `${(dn / R.length) * 100}%` }} /></div><b>{Math.round((dn / R.length) * 100)}%</b></>}
       <span className="spacer" />
-      {s && <button className="btn sm" onClick={() => ui.modal(c => <TaskForm close={c} sectionId={s.id} />)}>＋ Thêm việc vào {s.value}</button>}
+      {s && <button className="btn sm" onClick={e => { e.stopPropagation(); ui.modal(c => <TaskForm close={c} sectionId={s.id} />); }}>＋ Thêm việc vào {s.value}</button>}
     </div></td></tr>);
 }
 
@@ -165,6 +167,12 @@ export function Tasks() {
     .sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
   const nested = !flat(filter);
   const cols = P.isMgr ? 11 : 10;
+  // Khối hạng mục đang thu gọn, nhớ theo dự án trên thiết bị này. Khóa: mã hạng mục, 'none' cho việc chưa có hạng mục.
+  const ckey = `qlda_sec_closed_${P.d.project.id}`;
+  const [closed, setClosed] = useState<string[]>(() => JSON.parse(localStorage.getItem(ckey) || '[]'));
+  const saveClosed = (v: string[]) => { setClosed(v); localStorage.setItem(ckey, JSON.stringify(v)); };
+  const gk = (g: number | null) => (g === null ? 'none' : String(g));
+  const toggle = (g: number | null) => saveClosed(closed.includes(gk(g)) ? closed.filter(x => x !== gk(g)) : [...closed, gk(g)]);
   // Tab "Tất cả" của dự án có hạng mục: chia bảng thành khối theo hạng mục.
   const groups: (number | null)[] = hasSec && curSec === null ? [...P.sections.map(s => s.id), ...(noneCount ? [null] : [])] : [];
   const curName = curSec === 'none' ? 'Chưa có hạng mục' : curSec ? L.value(curSec) : '';
@@ -192,6 +200,9 @@ export function Tasks() {
         {noneCount > 0 && tab('none', <span className="none">Chưa có hạng mục</span>, P.roots.filter(t => !P.secOf(t)), P.tasks.filter(t => !P.secOf(t)))}
       </div>}
       <div className="toolbar">
+        {groups.length > 1 && (groups.every(g => closed.includes(gk(g)))
+          ? <button className="btn" onClick={() => saveClosed([])}>▾ Mở tất cả khối</button>
+          : <button className="btn" onClick={() => saveClosed(groups.map(gk))}>▸ Thu gọn tất cả khối</button>)}
         <input className="search" placeholder="Tìm công việc…" value={q} onChange={e => setQ(e.target.value)} />
         <select className="input" style={{ width: 'auto' }} value={who} onChange={e => setWho(e.target.value)}>
           <option value="all">Mọi người phụ trách</option>
@@ -211,7 +222,7 @@ export function Tasks() {
             const G = list.filter(t => P.secOf(t) === g);
             // Bộ lọc khác "Tất cả" thì ẩn khối không có việc khớp.
             if (!G.length && filter !== 'all') return null;
-            return <Fragment key={g ?? 0}><SecHead sid={g} cols={cols} />{G.map(t => <Row key={t.id} t={t} nested={nested} />)}</Fragment>;
+            return <Fragment key={g ?? 0}><SecHead sid={g} cols={cols} closed={closed.includes(gk(g))} toggle={() => toggle(g)} />{!closed.includes(gk(g)) && G.map(t => <Row key={t.id} t={t} nested={nested} />)}</Fragment>;
           }) : list.map(t => <Row key={t.id} t={t} nested={nested} />)}
           {!list.length && <tr><td colSpan={cols} className="empty">Không có việc nào khớp bộ lọc.</td></tr>}
         </tbody></table>
