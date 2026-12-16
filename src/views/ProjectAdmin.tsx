@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { api } from '../api';
 import { useP } from '../project';
-import { tone, useUi, Who } from '../ui';
+import { tone, useUi, Who, secColor } from '../ui';
 import type { Cat } from '../types';
 
-const KIND_LABEL: Record<Cat['kind'], string> = { status: 'Trạng thái', priority: 'Mức ưu tiên', review: 'Trạng thái người kiểm' };
+const KIND_LABEL: Record<Cat['kind'], string> = { status: 'Trạng thái', priority: 'Mức ưu tiên', review: 'Trạng thái người kiểm', section: 'Hạng mục' };
 const MEANING: Record<string, string> = { doing: 'đang làm', done: 'hoàn thành', paused: 'tạm dừng', rework: 'cần cập nhật' };
 
 // Mỗi lần deploy, Cloudflare Pages tạo thêm địa chỉ riêng <mã 8 ký tự>.<dự án>.pages.dev, gắn cố định với bản đó.
@@ -22,6 +22,9 @@ export function ProjectAdmin() {
   const link = P.d.linkToken ? `${mainOrigin()}/p/${P.d.linkToken}` : '';
   const run = async (fn: () => Promise<unknown>, msg: string) => { try { await fn(); await P.reload(); ui.toast(msg); } catch (e) { ui.toast((e as Error).message); } };
   const archived = P.d.tasks.filter(t => t.archived_at);
+  // Việc gốc chưa có hạng mục (việc cũ, việc nhập từ Sheet) để gán hàng loạt.
+  const unset = P.d.tasks.filter(t => !t.parent_id && !t.section_id).length;
+  const [bulk, setBulk] = useState('');
 
   return (
     <>
@@ -35,7 +38,7 @@ export function ProjectAdmin() {
 
           <h2 style={{ marginTop: 22 }}>Danh mục</h2>
           <div className="sub" style={{ marginBottom: 8 }}>Đổi tên hiển thị không ảnh hưởng cách tính tiến độ.</div>
-          {(['status', 'priority', 'review'] as const).map(kind => (
+          {(['section', 'status', 'priority', 'review'] as const).map(kind => (
             <div key={kind} style={{ marginBottom: 10 }}>
               <div className="inline" style={{ justifyContent: 'space-between' }}><b style={{ fontSize: 13 }}>{KIND_LABEL[kind]}</b>
                 <button className="btn sm" onClick={async () => {
@@ -47,12 +50,24 @@ export function ProjectAdmin() {
                   run(() => api('POST', `/p/${pid}/categories`, { kind, value, meaning }), 'Đã thêm');
                 }}>＋ Thêm</button></div>
               <div className="inline" style={{ marginTop: 6 }}>
+                {kind === 'section' && !P.sections.length && <span className="sub">Chưa có. Thêm hạng mục (ví dụ C1, C2, C3) để chia việc theo hạng mục; dự án không dùng thì để trống.</span>}
                 {P.d.categories.filter(c => c.kind === kind).map(c => (
-                  <button key={c.id} className={`pill s-${tone(c, P.d.categories)}`} style={{ border: 0, cursor: 'pointer' }} title={`Bấm để đổi tên${MEANING[c.meaning] ? ' · được tính là ' + MEANING[c.meaning] : ''}`} onClick={async () => {
+                  <button key={c.id} className={`pill s-${tone(c, P.d.categories)}`} style={{ border: 0, cursor: 'pointer', ...(kind === 'section' ? { background: secColor(c.id, P.sections), color: '#fff' } : {}) }} title={`Bấm để đổi tên${MEANING[c.meaning] ? ' · được tính là ' + MEANING[c.meaning] : ''}`} onClick={async () => {
                     const v = await ui.ask('Đổi tên hiển thị', { initial: c.value });
                     if (v && v !== c.value) run(() => api('PATCH', `/p/${pid}/categories/${c.id}`, { value: v }), 'Đã đổi tên');
                   }}>{c.value}</button>))}
               </div>
+              {kind === 'section' && P.sections.length > 0 && unset > 0 && (
+                <div className="callout inline" style={{ marginTop: 8 }}>
+                  <span>{unset} việc chưa có hạng mục. Gán tất cả vào</span>
+                  <select className="input" style={{ width: 'auto', padding: '3px 6px' }} value={bulk} onChange={e => setBulk(e.target.value)}>
+                    <option value="">Chọn hạng mục</option>{P.sections.map(s => <option key={s.id} value={s.id}>{s.value}</option>)}
+                  </select>
+                  <button className="btn sm" disabled={!bulk} onClick={() => {
+                    const s = P.sections.find(x => x.id === Number(bulk));
+                    if (s && confirm(`Gán ${unset} việc chưa có hạng mục (kèm việc con) vào ${s.value}?`)) run(() => api('POST', `/p/${pid}/sections/${s.id}/assign-unset`, {}), 'Đã gán vào ' + s.value).then(() => setBulk(''));
+                  }}>Gán</button>
+                </div>)}
             </div>))}
         </div>
 

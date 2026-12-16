@@ -1,5 +1,5 @@
 import { useP } from '../project';
-import { Pill, Prio } from '../ui';
+import { Pill, Prio, SecTag } from '../ui';
 import { fmtDate } from '../logic';
 import type { Task } from '../types';
 
@@ -32,7 +32,7 @@ export function Mine() {
       {arr.map(t => (
         <div key={t.id} className="item" onClick={() => P.openTask(t.id)}>
           <div className="grow">
-            <div className="t">{t.title}{t.parent_id && <span className="tag" style={{ marginLeft: 6 }}>việc con</span>}</div>
+            <div className="t"><SecTag id={P.secOf(t)} sections={P.sections} />{t.title}{t.parent_id && <span className="tag" style={{ marginLeft: 6 }}>việc con</span>}</div>
             <div className="m"><Pill t={t} L={L} /> <Prio v={L.value(t.priority_id)} /> {t.due_date && <span>hạn {fmtDate(t.due_date)}</span>}{hint?.(t)}</div>
           </div>
           <span className={`warn ${L.warn(t).c}`}>{L.warn(t).l}</span>

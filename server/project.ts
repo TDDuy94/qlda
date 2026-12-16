@@ -92,10 +92,13 @@ project.post('/:pid/tasks', async c => {
   const assignee = b.assignee_id ? Number(b.assignee_id) : null;
   if (assignee && !members.has(assignee)) fail(400, 'Người phụ trách không thuộc dự án');
   let parent: number | null = null;
+  // Việc con luôn theo hạng mục của việc cha.
+  let section = checkCat(cats, b.section_id, 'section');
   if (b.parent_id) {
     const p = await loadTask(c, pid, Number(b.parent_id));
     if (p.parent_id) fail(400, 'Bản đầu chỉ hỗ trợ việc con một cấp');
     parent = p.id;
+    section = p.section_id ?? null;
   }
   let intake: number | null = null, intakeLinks: string[] = [];
   if (b.intake_id) {
@@ -109,9 +112,9 @@ project.post('/:pid/tasks', async c => {
   // Tạo việc từ mục tiếp nhận thì mang theo tài liệu liên quan của mục đó.
   const links = [...new Set([...cleanLinks(b.links), ...intakeLinks])];
   const res = await c.env.DB.prepare(
-    `INSERT INTO tasks (project_id, parent_id, title, description, assignee_id, priority_id, status_id, start_date, due_date, note, blocker, links, intake_id, created_by)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`
-  ).bind(pid, parent, title, str(b.description, 5000), assignee, checkCat(cats, b.priority_id, 'priority'), status,
+    `INSERT INTO tasks (project_id, parent_id, section_id, title, description, assignee_id, priority_id, status_id, start_date, due_date, note, blocker, links, intake_id, created_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`
+  ).bind(pid, parent, section, title, str(b.description, 5000), assignee, checkCat(cats, b.priority_id, 'priority'), status,
     dateOrNull(b.start_date) ?? new Date().toISOString().slice(0, 10), dateOrNull(b.due_date), str(b.note), str(b.blocker), JSON.stringify(links), intake, actor.name)
     .first<{ id: number }>();
   const id = res!.id;
@@ -132,7 +135,7 @@ async function loadTaskOut(c: C, pid: number, id: number) {
 }
 
 const FIELD_LABEL: Record<string, string> = {
-  title: 'Tên công việc', description: 'Mô tả', assignee_id: 'Người phụ trách', priority_id: 'Mức ưu tiên', status_id: 'Trạng thái',
+  title: 'Tên công việc', section_id: 'Hạng mục', description: 'Mô tả', assignee_id: 'Người phụ trách', priority_id: 'Mức ưu tiên', status_id: 'Trạng thái',
   reviewer_id: 'Người kiểm', review_id: 'Trạng thái người kiểm', review_note: 'Ghi chú người kiểm', start_date: 'Ngày bắt đầu', due_date: 'Hạn hoàn thành', submit_date: 'Ngày nộp hồ sơ',
   note: 'Lưu ý', blocker: 'Vướng mắc', links: 'Tài liệu liên quan', archived: 'Lưu trữ',
 };
@@ -160,6 +163,10 @@ project.patch('/:pid/tasks/:tid', async c => {
     next.assignee_id = a;
   }
   if ('priority_id' in b) next.priority_id = checkCat(cats, b.priority_id, 'priority');
+  if ('section_id' in b) {
+    if (t.parent_id) fail(400, 'Việc con theo hạng mục của việc cha, hãy đổi ở việc cha');
+    next.section_id = checkCat(cats, b.section_id, 'section');
+  }
   if ('status_id' in b) next.status_id = checkCat(cats, b.status_id, 'status');
   // Người kiểm tự chọn tên mình (hoặc bỏ tên mình); người quản lý chọn được bất kỳ thành viên nào.
   // Trạng thái người kiểm thì ai trong dự án cũng đổi được.
@@ -185,7 +192,7 @@ project.patch('/:pid/tasks/:tid', async c => {
 
   const display = async (k: string, v: any) => {
     if (k === 'assignee_id' || k === 'reviewer_id') return personName(c, v);
-    if (['priority_id', 'status_id', 'review_id'].includes(k)) return catName(v);
+    if (['priority_id', 'status_id', 'review_id', 'section_id'].includes(k)) return catName(v);
     if (k === 'archived_at') return v ? 'Đã lưu trữ' : 'Đang dùng';
     if (k === 'links') return JSON.parse(v).join('\n');
     return v;
@@ -201,6 +208,11 @@ project.patch('/:pid/tasks/:tid', async c => {
     stmts.push(c.env.DB.prepare(`INSERT INTO task_events (task_id, field, old_value, new_value, actor_name, actor_kind)
       SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM tasks WHERE id = ? AND version = ? AND updated_at = ?)`)
       .bind(t.id, k, await display(k, t[k]), await display(k, next[k]), actor.name, actor.kind, t.id, t.version + 1, ts));
+  }
+  // Đổi hạng mục của việc cha thì việc con đổi theo (giao diện luôn hiện việc con theo việc cha nên không tăng version).
+  if (changed.includes('section_id')) {
+    stmts.push(c.env.DB.prepare(`UPDATE tasks SET section_id = ? WHERE parent_id = ? AND EXISTS (SELECT 1 FROM tasks WHERE id = ? AND version = ? AND updated_at = ?)`)
+      .bind(next.section_id, t.id, t.id, t.version + 1, ts));
   }
   const [upd] = await c.env.DB.batch(stmts);
   if (!upd.meta.changes) {
@@ -419,10 +431,11 @@ project.post('/:pid/categories', async c => {
   const { pid } = await need(c, 'manager');
   const b = await c.req.json<Record<string, any>>();
   const value = str(b.value, 100);
-  if (!value || !['status', 'priority', 'review'].includes(b.kind)) fail(400, 'Thiếu loại hoặc giá trị');
+  if (!value || !['status', 'priority', 'review', 'section'].includes(b.kind)) fail(400, 'Thiếu loại hoặc giá trị');
   const meanings: Record<string, string[]> = { status: ['doing', 'done', 'paused'], review: ['done', 'rework'] };
   let meaning = str(b.meaning, 20);
   if (b.kind === 'priority') meaning = meaning || '9';
+  else if (b.kind === 'section') meaning = '';
   else if (!meanings[b.kind].includes(meaning)) fail(400, 'Chọn ý nghĩa cho giá trị mới (dùng để tính tiến độ)');
   const r = await c.env.DB.prepare(`INSERT INTO categories (project_id, kind, value, meaning, sort) VALUES (?, ?, ?, ?, (SELECT coalesce(max(sort), 0) + 1 FROM categories WHERE project_id = ?)) RETURNING id, kind, value, meaning`)
     .bind(pid, b.kind, value, meaning, pid).first().catch(() => fail(400, 'Giá trị này đã có trong danh mục'));
@@ -437,6 +450,27 @@ project.patch('/:pid/categories/:cid', async c => {
     .catch(() => fail(400, 'Giá trị này đã có trong danh mục'));
   if (!r) fail(404, 'Không tìm thấy giá trị');
   return c.json(r);
+});
+
+// Gán hạng mục cho mọi việc chưa có hạng mục (việc cũ trước khi dùng hạng mục, việc nhập từ Sheet).
+// Việc con theo việc cha nên chỉ ghi lịch sử cho việc gốc.
+project.post('/:pid/sections/:cid/assign-unset', async c => {
+  const { pid, level } = await need(c, 'manager');
+  const actor = await actorFor(c, pid, level);
+  const cats = await categories(c, pid);
+  const sid = checkCat(cats, c.req.param('cid'), 'section')!;
+  const name = cats.find(x => x.id === sid)!.value;
+  const ts = new Date().toISOString();
+  const db = c.env.DB;
+  const [, , upd] = await db.batch([
+    db.prepare(`INSERT INTO task_events (task_id, field, old_value, new_value, actor_name, actor_kind)
+      SELECT id, 'section_id', NULL, ?, ?, ? FROM tasks WHERE project_id = ? AND parent_id IS NULL AND section_id IS NULL AND deleted_at IS NULL`).bind(name, actor.name, actor.kind, pid),
+    // Việc con của việc gốc chưa có hạng mục: theo việc cha (kể cả khi việc cha đang có hạng mục khác).
+    db.prepare(`UPDATE tasks SET section_id = (SELECT p.section_id FROM tasks p WHERE p.id = tasks.parent_id) WHERE project_id = ? AND parent_id IS NOT NULL AND section_id IS NULL
+      AND (SELECT p.section_id FROM tasks p WHERE p.id = tasks.parent_id) IS NOT NULL`).bind(pid),
+    db.prepare(`UPDATE tasks SET section_id = ?, version = version + 1, updated_at = ? WHERE project_id = ? AND section_id IS NULL AND deleted_at IS NULL`).bind(sid, ts, pid),
+  ]);
+  return c.json({ ok: true, changed: upd.meta.changes });
 });
 
 // ---------- Link truy cập (người quản lý) ----------

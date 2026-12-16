@@ -19,6 +19,18 @@ export const memberColor = (id: number) => COLORS[(id - 1) % COLORS.length];
 // Nền nhạt + chữ đậm cùng màu, giống ô mức ưu tiên.
 export const memberCellStyle = (id: number | null) =>
   id ? { background: `color-mix(in srgb, ${memberColor(id)} 13%, white)`, color: memberColor(id) } : undefined;
+// Màu hạng mục theo thứ tự trong danh mục (C1, C2, C3...).
+const SEC_COLORS = ['#0e9488', '#2f5bea', '#a54bd8', '#b45309', '#be185d', '#4d7c0f'];
+export const secColor = (id: number | null, sections: Cat[]) => {
+  const i = sections.findIndex(s => s.id === id);
+  return i < 0 ? 'var(--faint)' : SEC_COLORS[i % SEC_COLORS.length];
+};
+// Nhãn hạng mục nhỏ (nền màu, chữ trắng). Không có hạng mục thì không hiện gì.
+export function SecTag({ id, sections, className = 'sec-tag' }: { id: number | null; sections: Cat[]; className?: string }) {
+  const s = sections.find(x => x.id === id);
+  if (!s) return null;
+  return <span className={className} style={{ background: secColor(id, sections) }}>{s.value}</span>;
+}
 const initials = (n: string) => n.split(' ').filter(Boolean).slice(-2).map(w => w[0]).join('').toUpperCase();
 
 export function Avatar({ id, name }: { id: number | null; name?: string }) {

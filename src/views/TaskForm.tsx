@@ -3,21 +3,28 @@ import { useP } from '../project';
 import { RichText } from '../images';
 
 // Hộp thoại tạo việc (việc gốc, việc con, hoặc từ mục tiếp nhận).
-export function TaskForm({ close, parentId, intake }: { close: () => void; parentId?: number; intake?: { id: number; content: string } }) {
+// sectionId: hạng mục điền sẵn (theo tab hoặc khối đang đứng ở bảng Công việc). Việc con không chọn hạng mục.
+export function TaskForm({ close, parentId, intake, sectionId }: { close: () => void; parentId?: number; intake?: { id: number; content: string }; sectionId?: number | null }) {
   const P = useP();
   const prios = P.d.categories.filter(c => c.kind === 'priority');
-  const [f, setF] = useState({ title: '', assignee_id: '', priority_id: String(P.L.catOf('priority', '3')?.id ?? ''), due_date: '' });
+  const [f, setF] = useState({ title: '', assignee_id: '', priority_id: String(P.L.catOf('priority', '3')?.id ?? ''), due_date: '', section_id: String(sectionId ?? '') });
+  const showSec = !parentId && P.sections.length > 0;
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   return (
     <form onSubmit={async e => {
       e.preventDefault(); if (!f.title.trim()) return; setBusy(true);
-      const r = await P.createTask({ title: f.title, assignee_id: f.assignee_id ? Number(f.assignee_id) : null, priority_id: f.priority_id ? Number(f.priority_id) : null, due_date: f.due_date || null, parent_id: parentId ?? null, intake_id: intake?.id ?? null });
+      const r = await P.createTask({ title: f.title, assignee_id: f.assignee_id ? Number(f.assignee_id) : null, priority_id: f.priority_id ? Number(f.priority_id) : null, due_date: f.due_date || null, section_id: showSec && f.section_id ? Number(f.section_id) : null, parent_id: parentId ?? null, intake_id: intake?.id ?? null });
       setBusy(false); if (r) close();
     }}>
       <div className="mh">{intake ? 'Tạo việc từ mục tiếp nhận' : parentId ? 'Thêm việc con' : 'Thêm công việc'}</div>
       <div className="mb">
         {intake && <div className="note" style={{ marginBottom: 6, maxHeight: 90, overflow: 'auto' }}><RichText pid={P.d.project.id} text={intake.content} /></div>}
+        {showSec && <><label className="f">Hạng mục</label>
+          <select className="input" value={f.section_id} onChange={set('section_id')}>
+            <option value="">Chưa có hạng mục</option>
+            {P.sections.map(s => <option key={s.id} value={s.id}>{s.value}</option>)}
+          </select></>}
         <label className="f">Tên công việc</label>
         <input className="input" autoFocus value={f.title} onChange={set('title')} placeholder="VD: Cập nhật mặt đứng theo cửa lùa" />
         <label className="f">Người phụ trách</label>

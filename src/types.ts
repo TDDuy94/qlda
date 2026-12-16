@@ -1,8 +1,8 @@
 export type Level = 'owner' | 'manager' | 'member';
-export type Cat = { id: number; kind: 'status' | 'priority' | 'review'; value: string; meaning: string };
+export type Cat = { id: number; kind: 'status' | 'priority' | 'review' | 'section'; value: string; meaning: string };
 export type Member = { id: number; name: string; role: 'manager' | 'member'; active: number };
 export type Task = {
-  id: number; project_id: number; parent_id: number | null; title: string; description: string;
+  id: number; project_id: number; parent_id: number | null; section_id: number | null; title: string; description: string;
   assignee_id: number | null; priority_id: number | null; status_id: number | null; review_id: number | null; review_note: string; reviewer_id: number | null;
   start_date: string | null; due_date: string | null; submit_date: string | null; note: string; blocker: string; links: string[];
   intake_id: number | null; version: number; created_by: string; created_at: string; updated_at: string;

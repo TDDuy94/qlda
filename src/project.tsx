@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, ApiError, setActor } from './api';
 import { makeLogic, type Logic } from './logic';
-import type { Boot, Task, Intake } from './types';
+import type { Boot, Cat, Task, Intake } from './types';
 import { ModalHost, useUi } from './ui';
 
 type Ctx = {
@@ -11,6 +11,8 @@ type Ctx = {
   setActorId: (id: number | null) => void;
   name: (id: number | null) => string;
   roots: Task[]; tasks: Task[]; kids: (t: Task) => Task[];
+  // Hạng mục của dự án (danh mục kind = 'section'); secOf trả hạng mục của việc, việc con theo việc cha.
+  sections: Cat[]; secOf: (t: Task) => number | null;
   saveTask: (t: Task, changes: Partial<Task> & { archived?: boolean }, okMsg?: string) => Promise<Task | null>;
   createTask: (body: Record<string, unknown>) => Promise<Task | null>;
   deleteTask: (t: Task) => Promise<boolean>;
@@ -75,6 +77,9 @@ export function ProjectProvider({ pid, children, fallback }: { pid: number; chil
     const names = new Map(d.members.map(m => [m.id, m.name]));
     const tasks = d.tasks.filter(t => !t.archived_at);
     const roots = tasks.filter(t => !t.parent_id);
+    const sections = d.categories.filter(c => c.kind === 'section');
+    const byId = new Map(d.tasks.map(t => [t.id, t]));
+    const secOf = (t: Task) => (t.parent_id ? byId.get(t.parent_id)?.section_id ?? t.section_id : t.section_id) ?? null;
     const replaceTask = (t: Task) => setD(old => old && ({ ...old, tasks: old.tasks.some(x => x.id === t.id) ? old.tasks.map(x => (x.id === t.id ? t : x)) : [...old.tasks, t] }));
     const handle = async <T,>(fn: () => Promise<T>, okMsg?: string): Promise<T | null> => {
       try { const r = await fn(); if (okMsg) ui.toast(okMsg); return r; }
@@ -86,7 +91,7 @@ export function ProjectProvider({ pid, children, fallback }: { pid: number; chil
     const first = localStorage.getItem(`qlda_first_${pid}_${myId}`) || '';
     return {
       d, L, reload, myId, myName: d.me?.name ?? ((myId && names.get(myId)) || ''), isMgr: d.level === 'owner' || d.level === 'manager',
-      setActorId, name: id => (id ? names.get(id) ?? '' : ''), roots, tasks, kids: t => tasks.filter(x => x.parent_id === t.id),
+      setActorId, name: id => (id ? names.get(id) ?? '' : ''), roots, tasks, kids: t => tasks.filter(x => x.parent_id === t.id), sections, secOf,
       saveTask: (t, changes, okMsg) => handle(async () => {
         const r = await api<Task>('PATCH', `/p/${pid}/tasks/${t.id}`, { ...changes, version: t.version });
         replaceTask(r); return r;

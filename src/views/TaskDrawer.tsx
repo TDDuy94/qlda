@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { useP } from '../project';
-import { useUi, Pill, Prio, Who, Avatar, Warn, LinkOrPath } from '../ui';
+import { useUi, Pill, Prio, Who, Avatar, Warn, LinkOrPath, SecTag } from '../ui';
 import { fmtDate, fmtTime } from '../logic';
 import { INTAKE_KINDS } from '../../shared/defaults';
 import type { Task, TaskEvent } from '../types';
@@ -78,7 +78,7 @@ export function TaskDrawer() {
         <div className="dh">
           <div style={{ flex: 1 }}>
             {parent && <div className="sub"><button className="linkbtn" onClick={() => P.openTask(parent.id)}>{parent.title}</button> ›</div>}
-            <div style={{ fontSize: 17, fontWeight: 700, margin: '2px 0 6px' }}>{t.title}</div>
+            <div style={{ fontSize: 17, fontWeight: 700, margin: '2px 0 6px' }}><SecTag id={P.secOf(t)} sections={P.sections} />{P.secOf(t) ? ' ' : ''}{t.title}</div>
             <Pill t={t} L={L} /> <span style={{ marginLeft: 6 }}><Warn t={t} L={L} /></span>
             {t.archived_at && <span className="tag" style={{ marginLeft: 6 }}>Đã lưu trữ</span>}
           </div>
@@ -89,6 +89,7 @@ export function TaskDrawer() {
           {s === 'rework' && t.review_note && <div className="callout" style={{ marginBottom: 14, background: 'var(--rework-soft)', color: '#7c2d12' }}><b>Người kiểm yêu cầu cập nhật:</b> {t.review_note}</div>}
           {edit ? <EditFields t={t} /> : (
             <div className="fields">
+              {P.sections.length > 0 && <><span className="k">Hạng mục</span><span>{L.value(P.secOf(t)) || <span className="none">Chưa có hạng mục</span>}{t.parent_id ? <span className="sub"> (theo việc cha)</span> : null}</span></>}
               <span className="k">Người phụ trách</span><span><Who id={t.assignee_id} name={P.name(t.assignee_id)} /></span>
               <span className="k">Mức ưu tiên</span><span><Prio v={L.value(t.priority_id)} /></span>
               <span className="k">Ngày bắt đầu</span><span>{fmtDate(t.start_date) || '—'}</span>
@@ -151,6 +152,9 @@ function EditFields({ t }: { t: Task }) {
   return (
     <div className="fields">
       <span className="k">Tên công việc</span><input className="input" value={text.title} onChange={e => setText({ ...text, title: e.target.value })} onBlur={blur('title')} />
+      {P.sections.length > 0 && <><span className="k">Hạng mục</span>
+        {t.parent_id ? <span>{P.L.value(P.secOf(t)) || <span className="none">Chưa có hạng mục</span>} <span className="sub">(theo việc cha)</span></span>
+          : <select className="input" value={t.section_id ?? ''} onChange={e => save({ section_id: num(e.target.value) })}><option value="">Chưa có hạng mục</option>{cats('section').map(c => <option key={c.id} value={c.id}>{c.value}</option>)}</select>}</>}
       <span className="k">Người phụ trách</span>
       <select className="input" value={t.assignee_id ?? ''} onChange={e => save({ assignee_id: num(e.target.value) })}><option value="">Chưa có người nhận</option>{P.d.members.filter(m => m.active || m.id === t.assignee_id).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select>
       <span className="k">Trạng thái</span>

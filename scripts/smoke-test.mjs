@@ -109,6 +109,33 @@ ok((await owner('DELETE', `/p/1/docs/${gdoc.data.id}`, {})).status === 200, 'Ch�
 const gimg = await guest('GET', `/p/1/images/${img.data.id}`);
 ok(gimg.status === 200 && gimg.data.byteLength > 60, 'Thành viên xem được ảnh');
 ok((await guest('GET', `/p/2/images/${img.data.id}`)).status === 403, 'Không xem ảnh qua dự án khác');
+console.log('Hạng mục');
+ok((await guest('POST', '/p/1/categories', { kind: 'section', value: 'C9' }, actor)).status === 403, 'Thành viên không thêm được hạng mục');
+const c1 = await owner('POST', '/p/1/categories', { kind: 'section', value: 'C1' });
+const c2 = await owner('POST', '/p/1/categories', { kind: 'section', value: 'C2' });
+ok(c1.status === 201 && c2.status === 201 && c1.data.kind === 'section', 'Quản lý thêm hạng mục C1, C2');
+const prio = cats.find(c => c.kind === 'priority').id;
+ok((await guest('POST', '/p/1/tasks', { title: 'Sai hạng mục', section_id: prio }, actor)).status === 400, 'Không nhận giá trị danh mục khác làm hạng mục');
+const sp = await guest('POST', '/p/1/tasks', { title: 'Việc thuộc C1', section_id: c1.data.id }, actor);
+ok(sp.status === 201 && sp.data.section_id === c1.data.id, 'Thêm việc vào hạng mục C1');
+const sk = await guest('POST', '/p/1/tasks', { title: 'Việc con C1', parent_id: sp.data.id, section_id: c2.data.id }, actor);
+ok(sk.status === 201 && sk.data.section_id === c1.data.id, 'Việc con theo hạng mục của việc cha');
+ok((await guest('PATCH', `/p/1/tasks/${sk.data.id}`, { section_id: c2.data.id, version: sk.data.version }, actor)).status === 400, 'Không đổi hạng mục riêng cho việc con');
+const mv = await guest('PATCH', `/p/1/tasks/${sp.data.id}`, { section_id: c2.data.id, version: sp.data.version }, actor);
+ok(mv.status === 200 && mv.data.section_id === c2.data.id, 'Đổi hạng mục của việc cha');
+const Bs = await owner('GET', '/p/1/bootstrap');
+ok(Bs.data.tasks.find(t => t.id === sk.data.id).section_id === c2.data.id, 'Việc con đổi hạng mục theo việc cha');
+const evs = await owner('GET', `/p/1/tasks/${sp.data.id}/events`);
+ok(evs.data.some(e => e.field === 'section_id' && e.label === 'Hạng mục' && e.old_value === 'C1' && e.new_value === 'C2'), 'Lịch sử ghi đổi hạng mục');
+ok((await guest('POST', `/p/1/sections/${c2.data.id}/assign-unset`, {}, actor)).status === 403, 'Thành viên không gán hạng mục hàng loạt');
+ok((await owner('POST', `/p/1/sections/${prio}/assign-unset`, {})).status === 400, 'Gán hàng loạt phải chọn đúng hạng mục');
+const asg = await owner('POST', `/p/1/sections/${c2.data.id}/assign-unset`, {});
+ok(asg.status === 200 && asg.data.changed > 10, 'Gán mọi việc chưa có hạng mục vào C2');
+const Bs2 = await owner('GET', '/p/1/bootstrap');
+ok(Bs2.data.tasks.every(t => t.section_id === c2.data.id), 'Mọi việc (kể cả việc con, việc lưu trữ) đã thuộc C2');
+const ev3 = await owner('GET', `/p/1/tasks/${MODEL}/events`);
+ok(ev3.data.some(e => e.field === 'section_id' && e.new_value === 'C2' && !e.old_value), 'Gán hàng loạt ghi lịch sử việc gốc');
+
 const rot = await owner('POST', '/p/1/link/rotate', {});
 ok(rot.status === 200 && rot.data.token !== 'thu-td01-k7Qm2xR9vLpA4tWz', 'Đổi link dự án');
 ok((await guest('GET', '/p/1/bootstrap')).status === 403, 'Link cũ và cookie cũ hết hiệu lực ngay');
@@ -120,6 +147,13 @@ const im1 = await owner('POST', `/admin/projects/${np.data.id}/import`, { csv, s
 ok(im1.status === 200 && im1.data.created === 2 && im1.data.warnings.some(w => w.includes('Gấp')), 'Nhập CSV: tạo 2 việc, cảnh báo giá trị ngoài Danh mục');
 const im2 = await owner('POST', `/admin/projects/${np.data.id}/import`, { csv, source: 'sheet-thu' });
 ok(im2.data.created === 0 && im2.data.updated === 2, 'Nhập lại không tạo bản ghi trùng');
+const hs = await owner('POST', `/p/${np.data.id}/categories`, { kind: 'section', value: 'C3' });
+const csvSec = '﻿Tên công việc,Hạng mục,Người phụ trách\nViệc có hạng mục,C3,\nViệc sai hạng mục,C7,\n';
+const im3 = await owner('POST', `/admin/projects/${np.data.id}/import`, { csv: csvSec, source: 'sheet-hm' });
+const Bn = await owner('GET', `/p/${np.data.id}/bootstrap`);
+ok(im3.status === 200 && Bn.data.tasks.find(t => t.title === 'Việc có hạng mục')?.section_id === hs.data.id && im3.data.warnings.some(w => w.includes('C7')), 'Nhập CSV đọc cột Hạng mục, cảnh báo hạng mục ngoài Danh mục');
+const im4 = await owner('POST', `/admin/projects/${np.data.id}/import`, { csv, source: 'sheet-thu' });
+ok(im4.data.updated === 2, 'Nhập lại Sheet không có cột Hạng mục vẫn chạy');
 const ex = await owner('GET', '/admin/export');
 ok(ex.status === 200 && ex.data.byteLength > 1000, 'Xuất toàn bộ dữ liệu (ZIP)');
 

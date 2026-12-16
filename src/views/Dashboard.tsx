@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useP } from '../project';
 import { go } from '../App';
-import { Avatar, Prio } from '../ui';
+import { Avatar, Prio, SecTag, secColor } from '../ui';
 import { fmtDate, type StateKey } from '../logic';
 import type { Task } from '../types';
 
@@ -36,12 +36,20 @@ const IC = {
 export function Dashboard() {
   const P = useP(); const { L } = P;
   const [who, setWho] = useState('all');
+  // Hạng mục đang xem: 'all', mã hạng mục, hoặc 'none' (việc chưa có hạng mục). Mọi số liệu bên dưới chỉ tính hạng mục này.
+  const [sec, setSec] = useState('all');
+  const hasSec = P.sections.length > 0;
+  const curSec = !hasSec || sec === 'all' ? null : sec === 'none' ? 'none' : P.sections.some(s => String(s.id) === sec) ? Number(sec) : null;
+  const inSec = (t: Task) => curSec === null || (curSec === 'none' ? !P.secOf(t) : P.secOf(t) === curSec);
+  const tasks = P.tasks.filter(inSec), roots = P.roots.filter(inSec);
+  const noneTasks = hasSec ? P.tasks.filter(t => !P.secOf(t)) : [];
+  const secName = curSec === 'none' ? 'Chưa có hạng mục' : curSec ? L.value(curSec) : '';
   const members = P.d.members.filter(m => m.active || P.tasks.some(t => t.assignee_id === m.id));
   // Việc của một người = việc gốc và việc con giao cho người đó. "Chưa phân công" chỉ xét việc gốc,
   // vì việc con để trống người nhận thì thuộc người phụ trách việc cha.
-  const mine = (id: number | null) => (id ? P.tasks.filter(t => t.assignee_id === id) : P.roots.filter(t => !t.assignee_id));
+  const mine = (id: number | null) => (id ? tasks.filter(t => t.assignee_id === id) : roots.filter(t => !t.assignee_id));
   // Tất cả: gồm cả việc con, để việc con quá hạn hay chờ duyệt cũng hiện trên Tổng quan.
-  const R = who === 'all' ? P.tasks : mine(who === 'none' ? null : Number(who));
+  const R = who === 'all' ? tasks : mine(who === 'none' ? null : Number(who));
   const subs = R.filter(t => t.parent_id).length;
 
   const st = new Map(R.map(t => [t.id, L.state(t)]));
@@ -50,9 +58,9 @@ export function Dashboard() {
   const unassigned = R.filter(t => !t.assignee_id && !t.parent_id).length;
   const noReviewer = R.filter(t => st.get(t.id) === 'review' && !t.reviewer_id).length;
   // Việc (gốc và con) đang chờ kiểm mà người này đã nhận kiểm.
-  const toCheck = (id: number | null) => (id ? P.tasks.filter(t => t.reviewer_id === id && L.state(t) === 'review').length : 0);
+  const toCheck = (id: number | null) => (id ? tasks.filter(t => t.reviewer_id === id && L.state(t) === 'review').length : 0);
   const pct = total ? Math.round((done / total) * 1000) / 10 : 0;
-  const goto = (f: string) => go(`/p/${P.d.project.id}/cong-viec?loc=${f}`);
+  const goto = (f: string) => go(`/p/${P.d.project.id}/cong-viec?loc=${f}${curSec === null ? '' : `&hm=${curSec}`}`);
   const share = (n: number) => (total ? `${Math.round((n / total) * 100)}%` : '0%');
 
   // Việc mới tạo 8 tuần gần nhất (sparkline ở thẻ Tổng công việc).
@@ -82,15 +90,33 @@ export function Dashboard() {
     .filter(m => m.id || m.T.length)
     .sort((a, b) => b.T.length - a.T.length);
 
+  // "Đang làm ở": hạng mục có việc chưa xong của người này, tính trên toàn dự án (không theo bộ lọc hạng mục)
+  // để người quản lý thấy ai đang làm cùng lúc nhiều hạng mục. Không tính việc tạm dừng.
+  const OPEN_STATES: StateKey[] = ['doing', 'rework', 'review', 'unknown'];
+  const workAt = (id: number | null) => (id && hasSec ? [...P.sections.map(s => s.id as number | null), null].map(sid => {
+    const T = P.tasks.filter(t => t.assignee_id === id && (P.secOf(t) ?? null) === sid && OPEN_STATES.includes(L.state(t)));
+    return { sid, open: T.length, doing: T.filter(t => ['doing', 'rework'].includes(L.state(t))).length, review: T.filter(t => L.state(t) === 'review').length, late: T.filter(L.isLate).length };
+  }).filter(w => w.open) : []);
+  const multi = people.filter(p => p.id && workAt(p.id).filter(w => w.sid).length > 1).length;
+  const secRows = hasSec && curSec === null ? [...P.sections.map(s => s.id as number | null), ...(noneTasks.length ? [null] : [])] : [];
+
   return (
     <div className="dash">
       <div className="head">
         <div>
-          <div className="eyebrow">Tổng quan dự án</div>
-          <h1>{P.d.project.name}</h1>
-          <div className="sub">{who === 'none' ? 'Việc gốc chưa có người nhận' : `Gồm việc gốc và việc con${who === 'all' ? '' : ' giao cho người này'}${subs ? ` (${subs} việc con)` : ''}`} · cập nhật {fmtDate(L.today)}</div>
+          <div className="eyebrow">{curSec === null ? 'Tổng quan dự án' : `Tổng quan hạng mục · ${P.d.project.name}`}</div>
+          <h1>{curSec === null ? P.d.project.name : secName}</h1>
+          <div className="sub">{hasSec && curSec === null ? `Cả ${P.sections.length} hạng mục · ` : ''}{who === 'none' ? 'Việc gốc chưa có người nhận' : `Gồm việc gốc và việc con${who === 'all' ? '' : ' giao cho người này'}${subs ? ` (${subs} việc con)` : ''}`} · cập nhật {fmtDate(L.today)}</div>
         </div>
         <span className="spacer" />
+        {hasSec && <label className="filter">
+          <span className="sub">Hạng mục</span>
+          <select className="input" value={curSec === null ? 'all' : String(curSec)} onChange={e => setSec(e.target.value)}>
+            <option value="all">Tất cả hạng mục</option>
+            {P.sections.map(s => <option key={s.id} value={s.id}>{s.value}</option>)}
+            {noneTasks.length > 0 && <option value="none">Chưa có hạng mục</option>}
+          </select>
+        </label>}
         <label className="filter">
           <span className="sub">Nhân sự</span>
           <select className="input" value={who} onChange={e => setWho(e.target.value)}>
@@ -111,6 +137,33 @@ export function Dashboard() {
           </button>
         ))}
       </div>
+
+      {secRows.length > 0 && (
+        <div className="card" style={{ overflow: 'auto' }}>
+          <div className="pad ch" style={{ paddingBottom: 4 }}>
+            <div><h2>Tiến độ theo hạng mục</h2><div className="sub">Gồm cả việc con{who === 'all' ? '' : ' của nhân sự đang chọn'}. Bấm một hạng mục để xem Tổng quan riêng của hạng mục đó</div></div>
+          </div>
+          <table className="ptable"><tbody>
+            <tr><th>Hạng mục</th><th className="num">Hoàn thành</th><th className="num">Tổng</th><th className="num">Đang làm</th><th className="num">Chờ duyệt</th><th className="num">Chưa nhận</th><th className="num">Quá hạn</th><th className="num">Sắp hạn</th><th>Hạn gần nhất</th></tr>
+            {secRows.map(sid => {
+              const T = R.filter(t => (P.secOf(t) ?? null) === sid);
+              const n = (k: StateKey) => T.filter(t => L.state(t) === k).length;
+              const p = T.length ? Math.round((n('done') / T.length) * 100) : 0;
+              const lt = T.filter(L.isLate).length, sn = T.filter(L.isSoon).length, un = T.filter(t => !t.assignee_id && !t.parent_id).length;
+              const next = T.filter(t => L.state(t) !== 'done' && t.due_date && t.due_date >= L.today).sort((a, b) => a.due_date!.localeCompare(b.due_date!))[0];
+              const z = (x: number) => x || <span className="faint">0</span>;
+              return (
+                <tr key={sid ?? 0} className="row" onClick={() => setSec(sid ? String(sid) : 'none')}>
+                  <td>{sid ? <SecTag id={sid} sections={P.sections} className="sec-tag lg" /> : <span className="none">Chưa có hạng mục</span>}</td>
+                  <td className="num"><b>{p}%</b></td><td className="num">{T.length}</td>
+                  <td className="num">{z(n('doing') + n('rework'))}</td><td className="num">{z(n('review'))}</td><td className="num">{z(un)}</td>
+                  <td className="num">{lt ? <span className="badge late">{lt}</span> : z(0)}</td>
+                  <td className="num">{sn ? <span className="badge soon">{sn}</span> : z(0)}</td>
+                  <td className="sub">{next ? <>{fmtDate(next.due_date)} · <span className="ell" style={{ display: 'inline-block', maxWidth: 180, verticalAlign: 'bottom' }}>{next.title}</span></> : '—'}</td>
+                </tr>);
+            })}
+          </tbody></table>
+        </div>)}
 
       <div className="grid split">
         <div className="card pad">
@@ -163,7 +216,7 @@ export function Dashboard() {
                 <div key={t.id} className="item" onClick={() => P.openTask(t.id)}>
                   <span className={`ubar ${w.c}`} />
                   <Avatar id={t.assignee_id} name={P.name(t.assignee_id)} />
-                  <div className="grow"><div className="t ell">{t.title}{t.parent_id && <span className="tag" style={{ marginLeft: 6 }}>việc con</span>}</div><div className="m">{P.name(t.assignee_id) || 'Chưa có người nhận'} · hạn {fmtDate(t.due_date)}</div></div>
+                  <div className="grow"><div className="t ell">{curSec === null && <SecTag id={P.secOf(t)} sections={P.sections} />}{t.title}{t.parent_id && <span className="tag" style={{ marginLeft: 6 }}>việc con</span>}</div><div className="m">{P.name(t.assignee_id) || 'Chưa có người nhận'} · hạn {fmtDate(t.due_date)}</div></div>
                   <span className={`badge ${w.c}`}>{w.l}</span>
                 </div>);
             })}
@@ -174,12 +227,12 @@ export function Dashboard() {
 
       <div className="card" style={{ overflow: 'auto' }}>
         <div className="pad ch" style={{ paddingBottom: 4 }}>
-          <div><h2>Tiến độ theo nhân sự</h2><div className="sub">Toàn dự án, gồm cả việc con giao cho từng người. Bấm tên để xem việc của người đó</div></div>
+          <div><h2>Tiến độ theo nhân sự</h2><div className="sub">{curSec === null ? 'Toàn dự án' : `Số liệu chỉ tính ${secName}`}, gồm cả việc con giao cho từng người. Bấm tên để xem việc của người đó</div></div>
           <span className="spacer" />
-          <div className="legend">{ORDER.map(([k, l]) => <span key={k}><span className="dot" style={{ background: v(k) }} />{l}</span>)}</div>
+          {multi > 0 && <span className="badge multi">{multi} người đang làm từ 2 hạng mục trở lên</span>}
         </div>
         <table className="ptable"><tbody>
-          <tr><th>Nhân sự</th><th style={{ width: '34%' }}>Cơ cấu công việc</th><th className="num">Hoàn thành</th><th className="num">Tổng</th><th className="num">Việc con</th><th className="num">Đang làm</th><th className="num">Chờ duyệt</th><th className="num" title="Việc đang chờ kiểm mà người này đã nhận kiểm">Chờ kiểm</th><th className="num">Quá hạn</th><th className="num">Sắp hạn</th></tr>
+          <tr><th>Nhân sự</th>{hasSec && <th title="Hạng mục có việc chưa xong giao cho người này, tính trên toàn dự án (đang làm, cần cập nhật, chờ duyệt, chưa xác định; không tính tạm dừng)">Đang làm ở</th>}<th className="num">Hoàn thành</th><th className="num">Tổng</th><th className="num">Việc con</th><th className="num">Đang làm</th><th className="num">Chờ duyệt</th><th className="num" title="Việc đang chờ kiểm mà người này đã nhận kiểm">Chờ kiểm</th><th className="num">Quá hạn</th><th className="num">Sắp hạn</th></tr>
           {people.map(({ id, name, T }) => {
             const n = (k: StateKey) => T.filter(t => L.state(t) === k).length;
             const p = T.length ? Math.round((n('done') / T.length) * 100) : 0;
@@ -187,7 +240,16 @@ export function Dashboard() {
             return (
               <tr key={id ?? 0} className="row" onClick={() => setWho(id ? String(id) : 'none')}>
                 <td>{id ? <span className="who"><Avatar id={id} name={name} />{name}</span> : <span className="none">Chưa phân công</span>}</td>
-                <td><StackBar parts={ORDER.map(([k, l]) => ({ k, l, n: n(k) }))} total={T.length} thin /></td>
+                {hasSec && <td onClick={e => e.stopPropagation()}><div className="workat">{(() => {
+                  const W = workAt(id);
+                  if (!W.length) return <span className="faint">{id ? 'Không có việc đang làm' : ''}</span>;
+                  return <>{W.map(w => {
+                    const name = w.sid ? L.value(w.sid) : 'Chưa có hạng mục';
+                    return <span key={w.sid ?? 0} className={`wchip ${curSec !== null && w.sid !== curSec && !(curSec === 'none' && !w.sid) ? 'dim' : ''}`} style={{ '--c': secColor(w.sid, P.sections) } as React.CSSProperties}
+                      title={`${name}: ${w.open} việc chưa xong · ${w.doing} đang làm · ${w.review} chờ duyệt${w.late ? ` · ${w.late} quá hạn` : ''}`}>
+                      {w.sid ? name : '?'}<b>{w.open}</b>{w.late > 0 && <i className="ldot" />}</span>;
+                  })}{W.filter(w => w.sid).length > 1 && <span className="badge multi">{W.filter(w => w.sid).length} hạng mục</span>}</>;
+                })()}</div></td>}
                 <td className="num"><b>{p}%</b></td>
                 <td className="num">{T.length}</td>
                 <td className="num">{T.filter(t => t.parent_id).length || <span className="faint">0</span>}</td>
@@ -199,6 +261,11 @@ export function Dashboard() {
               </tr>);
           })}
         </tbody></table>
+        {hasSec && <div className="legend" style={{ padding: '0 16px 12px' }}>
+          <span>Cột Đang làm ở: nhãn <b>C2·4</b> là 4 việc chưa xong ở C2</span>
+          <span><i className="ldot inl" />Có việc quá hạn trong hạng mục đó</span>
+          <span>Rê chuột vào nhãn để xem chi tiết</span>
+        </div>}
       </div>
     </div>
   );

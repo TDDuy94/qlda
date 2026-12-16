@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useP } from '../project';
-import { useUi, Warn, tone, memberCellStyle } from '../ui';
+import { useUi, Warn, tone, memberCellStyle, SecTag } from '../ui';
 import type { Logic } from '../logic';
 import type { Cat, Task } from '../types';
 import { TaskForm } from './TaskForm';
@@ -122,30 +122,75 @@ function NoteCell({ t }: { t: Task }) {
     onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) e.currentTarget.blur(); if (e.key === 'Escape') setV(t.note); }} />;
 }
 
+// Khối việc của một hạng mục trong bảng (tab "Tất cả"): dòng tiêu đề kèm số liệu và nút thêm việc vào hạng mục.
+function SecHead({ sid, cols }: { sid: number | null; cols: number }) {
+  const P = useP(); const ui = useUi(); const { L } = P;
+  const s = P.sections.find(x => x.id === sid);
+  const R = P.roots.filter(t => P.secOf(t) === sid), T = P.tasks.filter(t => P.secOf(t) === sid);
+  const dn = R.filter(t => L.state(t) === 'done').length, lt = T.filter(L.isLate).length;
+  return (
+    <tr className="sec-head"><td colSpan={cols}><div className="sh">
+      {s ? <SecTag id={sid} sections={P.sections} className="sec-tag lg" /> : <b>Chưa có hạng mục</b>}
+      <span className="st"><span>{R.length} việc</span><span>{dn} xong</span>{lt > 0 && <span className="late">{lt} quá hạn</span>}</span>
+      {R.length > 0 && <><div className="progress"><i style={{ width: `${(dn / R.length) * 100}%` }} /></div><b>{Math.round((dn / R.length) * 100)}%</b></>}
+      <span className="spacer" />
+      {s && <button className="btn sm" onClick={() => ui.modal(c => <TaskForm close={c} sectionId={s.id} />)}>＋ Thêm việc vào {s.value}</button>}
+    </div></td></tr>);
+}
+
 export function Tasks() {
   const P = useP(); const ui = useUi(); const { L } = P;
-  const initial = new URLSearchParams(location.hash.split('?')[1] || '').get('loc') || 'all';
+  const params = new URLSearchParams(location.hash.split('?')[1] || '');
+  const initial = params.get('loc') || 'all';
+  const initialSec = params.get('hm') || 'all';
   const [filter, setFilter] = useState(initial);
+  const [sec, setSec] = useState(initialSec);
   const [who, setWho] = useState('all');
   const [q, setQ] = useState('');
   useEffect(() => setFilter(initial), [initial]);
+  useEffect(() => setSec(initialSec), [initialSec]);
+
+  // Hạng mục: 'all', mã hạng mục, hoặc 'none' (việc chưa có hạng mục). Dự án chưa đặt hạng mục thì không có tab.
+  const hasSec = P.sections.length > 0;
+  const noneCount = hasSec ? P.roots.filter(t => !P.secOf(t)).length : 0;
+  const curSec = !hasSec || sec === 'all' ? null : sec === 'none' ? 'none' : P.sections.find(s => String(s.id) === sec) ? Number(sec) : null;
+  const inSec = (t: Task) => curSec === null || (curSec === 'none' ? !P.secOf(t) : P.secOf(t) === curSec);
 
   const fn = (FILTERS.find(x => x[0] === filter) ?? FILTERS[0])[2];
   // Tất cả và Chưa nhận: việc gốc, việc con xếp dưới việc cha. Các bộ lọc khác xét cả việc con (hiện riêng từng dòng).
   const flat = (k: string) => k !== 'all' && k !== 'unassigned';
-  const base = flat(filter) ? P.tasks : P.roots;
+  const base = (flat(filter) ? P.tasks : P.roots).filter(inSec);
   const sortKey = (t: Task) => (L.state(t) === 'done' ? '2' : '1') + (t.due_date ?? '9999');
   const list = base.filter(t => fn(t, L) && (who === 'all' || t.assignee_id === Number(who)) && (!q || t.title.toLowerCase().includes(q.toLowerCase())))
     .sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
   const nested = !flat(filter);
+  const cols = P.isMgr ? 11 : 10;
+  // Tab "Tất cả" của dự án có hạng mục: chia bảng thành khối theo hạng mục.
+  const groups: (number | null)[] = hasSec && curSec === null ? [...P.sections.map(s => s.id), ...(noneCount ? [null] : [])] : [];
+  const curName = curSec === 'none' ? 'Chưa có hạng mục' : curSec ? L.value(curSec) : '';
+
+  const tab = (key: string, label: React.ReactNode, R: Task[], T: Task[]) => {
+    const dn = R.filter(t => L.state(t) === 'done').length, lt = T.filter(L.isLate).length;
+    return (
+      <button key={key} className={`sec-tab ${(curSec === null ? 'all' : String(curSec)) === key ? 'on' : ''}`} onClick={() => setSec(key)}>
+        <span className="t">{label}</span>
+        <span className="m"><span>{R.length} việc</span><span>{dn} xong</span>{lt > 0 && <span className="late">{lt} quá hạn</span>}</span>
+        <span className="mini"><i style={{ width: R.length ? `${(dn / R.length) * 100}%` : 0 }} /></span>
+      </button>);
+  };
 
   return (
     <>
       <div className="head">
-        <div><h1>Công việc</h1><div className="sub">{P.roots.length} việc · {P.d.project.name}</div></div>
+        <div><h1>Công việc</h1><div className="sub">{curSec !== null ? `${curName} · ${P.roots.filter(inSec).length} việc` : `${P.roots.length} việc${hasSec ? ` · ${P.sections.length} hạng mục` : ''}`} · {P.d.project.name}</div></div>
         <span className="spacer" />
-        <button className="btn primary" onClick={() => ui.modal(close => <TaskForm close={close} />)}>＋ Thêm việc</button>
+        <button className="btn primary" onClick={() => ui.modal(close => <TaskForm close={close} sectionId={typeof curSec === 'number' ? curSec : null} />)}>＋ Thêm việc{typeof curSec === 'number' ? ` vào ${curName}` : ''}</button>
       </div>
+      {hasSec && <div className="sec-tabs">
+        {tab('all', 'Tất cả hạng mục', P.roots, P.tasks)}
+        {P.sections.map(s => tab(String(s.id), <SecTag id={s.id} sections={P.sections} className="sec-tag lg" />, P.roots.filter(t => P.secOf(t) === s.id), P.tasks.filter(t => P.secOf(t) === s.id)))}
+        {noneCount > 0 && tab('none', <span className="none">Chưa có hạng mục</span>, P.roots.filter(t => !P.secOf(t)), P.tasks.filter(t => !P.secOf(t)))}
+      </div>}
       <div className="toolbar">
         <input className="search" placeholder="Tìm công việc…" value={q} onChange={e => setQ(e.target.value)} />
         <select className="input" style={{ width: 'auto' }} value={who} onChange={e => setWho(e.target.value)}>
@@ -156,14 +201,19 @@ export function Tasks() {
       <div className="chips" style={{ marginBottom: 12 }}>
         {FILTERS.map(([k, l, f]) => (
           <button key={k} className={`chip ${filter === k ? 'on' : ''}`} onClick={() => setFilter(k)}>
-            {l}<span className="count">{(flat(k) ? P.tasks : P.roots).filter(t => f(t, L)).length}</span>
+            {l}<span className="count">{(flat(k) ? P.tasks : P.roots).filter(t => inSec(t) && f(t, L)).length}</span>
           </button>))}
       </div>
       <div className="card" style={{ overflow: 'auto' }}>
         <table className="ttable"><tbody>
           <tr><th>Tên công việc</th><th>Người phụ trách</th><th>Mức ưu tiên</th><th>Trạng thái</th><th>Người kiểm</th><th>Trạng thái người kiểm</th><th>Bắt đầu<br />Hạn hoàn thành</th><th>Cảnh báo</th><th>Nộp hồ sơ</th><th>Lưu ý</th>{P.isMgr && <th>Xóa</th>}</tr>
-          {list.map(t => <Row key={t.id} t={t} nested={nested} />)}
-          {!list.length && <tr><td colSpan={P.isMgr ? 11 : 10} className="empty">Không có việc nào khớp bộ lọc.</td></tr>}
+          {groups.length ? groups.map(g => {
+            const G = list.filter(t => P.secOf(t) === g);
+            // Bộ lọc khác "Tất cả" thì ẩn khối không có việc khớp.
+            if (!G.length && filter !== 'all') return null;
+            return <Fragment key={g ?? 0}><SecHead sid={g} cols={cols} />{G.map(t => <Row key={t.id} t={t} nested={nested} />)}</Fragment>;
+          }) : list.map(t => <Row key={t.id} t={t} nested={nested} />)}
+          {!list.length && <tr><td colSpan={cols} className="empty">Không có việc nào khớp bộ lọc.</td></tr>}
         </tbody></table>
       </div>
     </>

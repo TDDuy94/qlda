@@ -255,7 +255,7 @@ async function importRows(c: C, pid: number, csv: string, source: string) {
   if (headerIdx < 0) fail(400, 'Không thấy dòng tiêu đề có cột "Tên công việc". Hãy dùng tab Danh sách công việc (link phải mở đúng tab đó).');
   const H = rows[headerIdx].map(x => x.trim());
   const col = (name: string) => H.indexOf(name);
-  const C = { title: col('Tên công việc'), a: col('Người phụ trách'), pr: col('Mức ưu tiên'), st: col('Trạng thái'), rv: col('Trạng thái người kiểm'), s: col('Ngày bắt đầu'), due: col('Hạn hoàn thành'), note: col('Lưu ý') };
+  const C = { title: col('Tên công việc'), a: col('Người phụ trách'), pr: col('Mức ưu tiên'), st: col('Trạng thái'), rv: col('Trạng thái người kiểm'), s: col('Ngày bắt đầu'), due: col('Hạn hoàn thành'), note: col('Lưu ý'), sec: col('Hạng mục') };
 
   const db = c.env.DB;
   const cats = (await db.prepare('SELECT id, kind, value FROM categories WHERE project_id = ?').bind(pid).all<{ id: number; kind: string; value: string }>()).results;
@@ -281,6 +281,8 @@ async function importRows(c: C, pid: number, csv: string, source: string) {
     }
     const pick = (kind: string, v: string, label: string) => { if (!v) return null; const id = catId(kind, v); if (!id) warn(`${label} "${v}" không có trong Danh mục, để trống`); return id ?? null; };
     const pr = pick('priority', get('pr'), 'Mức ưu tiên'), st = pick('status', get('st'), 'Trạng thái'), rv = pick('review', get('rv'), 'Trạng thái người kiểm');
+    // Cột Hạng mục là tùy chọn: Sheet không có cột này thì giữ nguyên hạng mục đang có của việc.
+    const sec = C.sec >= 0 ? pick('section', get('sec'), 'Hạng mục') : undefined;
     const dates = [get('s'), get('due')].map(sheetDate);
     dates.forEach((d, k) => { if (d === 'invalid') warn(`${k ? 'Hạn hoàn thành' : 'Ngày bắt đầu'} không đọc được, để trống`); });
     const [s, due] = dates.map(d => (d === 'invalid' ? null : d));
@@ -288,12 +290,12 @@ async function importRows(c: C, pid: number, csv: string, source: string) {
     const ref = `${source}:${line}`;
     const exist = await db.prepare('SELECT id FROM tasks WHERE external_ref = ?').bind(ref).first<{ id: number }>();
     if (exist) {
-      await db.prepare(`UPDATE tasks SET title = ?, assignee_id = ?, priority_id = ?, status_id = ?, review_id = ?, start_date = ?, due_date = ?, note = ?, version = version + 1, updated_at = ? WHERE id = ?`)
-        .bind(title, assignee, pr, st, rv, s, due, get('note'), new Date().toISOString(), exist.id).run();
+      await db.prepare(`UPDATE tasks SET title = ?, assignee_id = ?, priority_id = ?, status_id = ?, review_id = ?, start_date = ?, due_date = ?, note = ?, section_id = ${sec === undefined ? 'section_id' : '?'}, version = version + 1, updated_at = ? WHERE id = ?`)
+        .bind(title, assignee, pr, st, rv, s, due, get('note'), ...(sec === undefined ? [] : [sec]), new Date().toISOString(), exist.id).run();
       report.updated++;
     } else {
-      const t = await db.prepare(`INSERT INTO tasks (project_id, title, assignee_id, priority_id, status_id, review_id, start_date, due_date, note, external_ref, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Nhập từ Google Sheets') RETURNING id`)
-        .bind(pid, title, assignee, pr, st, rv, s, due, get('note'), ref).first<{ id: number }>();
+      const t = await db.prepare(`INSERT INTO tasks (project_id, title, assignee_id, priority_id, status_id, review_id, start_date, due_date, note, section_id, external_ref, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Nhập từ Google Sheets') RETURNING id`)
+        .bind(pid, title, assignee, pr, st, rv, s, due, get('note'), sec ?? null, ref).first<{ id: number }>();
       await db.prepare(`INSERT INTO task_events (task_id, field, new_value, actor_name, actor_kind) VALUES (?, 'created', ?, ?, 'import')`).bind(t!.id, title, c.get('account')!.name).run();
       report.created++;
     }

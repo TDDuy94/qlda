@@ -37,6 +37,16 @@ Tính ở giao diện trong `src/logic.ts`, dựa trên trường `meaning` củ
 
 Tiến độ dự án = việc gốc Hoàn thành / tổng việc gốc chưa lưu trữ.
 
+## Hạng mục
+
+- Hạng mục (ví dụ C1, C2, C3) là danh mục `kind = 'section'` của từng dự án, người quản lý thêm và đổi tên ở Quản lý dự án → Danh mục. Dự án không có hạng mục nào thì web không hiện gì liên quan.
+- `tasks.section_id` (migration 0010). Việc con luôn theo hạng mục của việc cha: máy chủ lấy hạng mục của việc cha khi tạo việc con, từ chối đổi hạng mục riêng cho việc con, và đổi hạng mục của việc cha thì cập nhật luôn việc con (không tăng `version` của việc con vì giao diện đọc hạng mục việc con qua việc cha, `secOf` trong `src/project.tsx`).
+- `POST /p/:pid/sections/:cid/assign-unset` (người quản lý): gán mọi việc chưa có hạng mục vào một hạng mục, ghi lịch sử cho việc gốc. Dùng cho việc cũ và việc nhập từ Sheet không có cột Hạng mục.
+- Nhập từ Sheet đọc cột "Hạng mục" nếu có; không có cột thì giữ nguyên hạng mục đang có của việc.
+- Màu hạng mục theo thứ tự trong danh mục (`secColor` trong `src/ui.tsx`).
+- Tổng quan: bộ chọn Hạng mục lọc mọi số liệu; khi xem tất cả có thêm bảng Tiến độ theo hạng mục. Cột "Đang làm ở" của bảng nhân sự tính trên toàn dự án (việc đang làm, cần cập nhật, chờ duyệt, chưa xác định; không tính tạm dừng) để thấy ai đang làm nhiều hạng mục cùng lúc.
+- Bảng Công việc: hàng tab theo hạng mục; tab Tất cả chia bảng thành khối theo hạng mục. Link `cong-viec?hm=<mã hạng mục>` mở sẵn một hạng mục (Tổng quan dùng khi bấm thẻ KPI).
+
 ## Khác với phương án Giai đoạn 0
 
 - Giao diện dùng CSS thuần (lấy từ bản thiết kế đã duyệt) thay cho Tailwind, để giữ đúng giao diện đã duyệt và bớt một thư viện.
