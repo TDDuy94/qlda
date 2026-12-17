@@ -16,8 +16,11 @@ export function TaskDrawer() {
   const [events, setEvents] = useState<TaskEvent[]>([]);
   const [edit, setEdit] = useState(false);
 
+  // Chỉ thoát chế độ Sửa khi mở sang việc khác. Lưu một ô làm tăng version; nếu thoát theo version
+  // thì ô kế tiếp đang nhập bị đóng giữa chừng và mất chữ.
+  useEffect(() => { setEdit(false); }, [t?.id]);
+
   useEffect(() => {
-    setEdit(false);
     if (!t) return;
     if (t.assignee_id === P.myId) P.markSeen(t);
     api<TaskEvent[]>('GET', `/p/${P.d.project.id}/tasks/${t.id}/events`).then(setEvents).catch(() => setEvents([]));
