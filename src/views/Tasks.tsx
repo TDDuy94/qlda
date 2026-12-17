@@ -35,7 +35,8 @@ export function ClaimButton({ t }: { t: Task }) {
 const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
 const num = (v: string) => (v ? Number(v) : null);
 
-function Row({ t, sub, nested }: { t: Task; sub?: boolean; nested: boolean }) {
+// Việc chính có việc con: mũi tên trước tên để thu gọn/mở việc con (kc: đang thu gọn).
+function Row({ t, sub, nested, kc, tg }: { t: Task; sub?: boolean; nested: boolean; kc?: boolean; tg?: () => void }) {
   const P = useP(); const ui = useUi(); const { L } = P;
   const cats = P.d.categories;
   const of = (k: Cat['kind']) => cats.filter(c => c.kind === k);
@@ -59,7 +60,8 @@ function Row({ t, sub, nested }: { t: Task; sub?: boolean; nested: boolean }) {
   return (
     <>
       <tr className={`row ${sub ? 'sub-row' : ''} ${rowTone ? 'w-' + rowTone : ''}`} onClick={() => P.openTask(t.id)}>
-        <td className="title-cell">{t.title}{t.parent_id && !sub ? <small>việc con của: {P.tasks.find(x => x.id === t.parent_id)?.title}</small> : null}
+        <td className="title-cell">{K.length > 0 && tg && <button className="kchev" title={kc ? 'Mở việc con' : 'Thu gọn việc con'}
+          onClick={e => { e.stopPropagation(); tg(); }}>{kc ? '▸' : '▾'}</button>}{t.title}{t.parent_id && !sub ? <small>việc con của: {P.tasks.find(x => x.id === t.parent_id)?.title}</small> : null}
           {K.length > 0 && <small>{dn}/{K.length} việc con xong</small>}
           {t.blocker && <small style={{ color: 'var(--rework)' }}>⚑ {t.blocker}</small>}</td>
         <td onClick={stop}>
@@ -88,7 +90,7 @@ function Row({ t, sub, nested }: { t: Task; sub?: boolean; nested: boolean }) {
         {/* Cột Xóa: chỉ người quản lý thấy; nút chỉ có ở việc đã hoàn thành hoặc đã lưu trữ */}
         {P.isMgr && <td onClick={stop}>{(L.state(t) === 'done' || t.archived_at) && <button className="btn sm" style={{ color: 'var(--late)' }} title="Xóa việc đã hoàn thành (chỉ người quản lý)" onClick={() => P.deleteTask(t)}>Xóa</button>}</td>}
       </tr>
-      {K.map(k => <Row key={k.id} t={k} sub nested={nested} />)}
+      {!kc && K.map(k => <Row key={k.id} t={k} sub nested={nested} />)}
     </>
   );
 }
@@ -172,6 +174,13 @@ export function Tasks() {
   const saveClosed = (v: string[]) => { setClosed(v); localStorage.setItem(ckey, JSON.stringify(v)); };
   const gk = (g: number | null) => (g === null ? 'none' : String(g));
   const toggle = (g: number | null) => saveClosed(closed.includes(gk(g)) ? closed.filter(x => x !== gk(g)) : [...closed, gk(g)]);
+  // Việc chính đang thu gọn việc con, nhớ theo dự án trên thiết bị này (mã việc).
+  const tkey = `qlda_task_closed_${P.d.project.id}`;
+  const [tClosed, setTClosed] = useState<number[]>(() => JSON.parse(localStorage.getItem(tkey) || '[]'));
+  const saveT = (v: number[]) => { setTClosed(v); localStorage.setItem(tkey, JSON.stringify(v)); };
+  const toggleT = (id: number) => saveT(tClosed.includes(id) ? tClosed.filter(x => x !== id) : [...tClosed, id]);
+  const parents = nested ? list.filter(t => P.kids(t).length > 0).map(t => t.id) : [];
+  const row = (t: Task) => <Row key={t.id} t={t} nested={nested} kc={tClosed.includes(t.id)} tg={() => toggleT(t.id)} />;
   // Tab "Tất cả" của dự án có hạng mục: chia bảng thành khối theo hạng mục.
   const groups: (number | null)[] = hasSec && curSec === null ? [...P.sections.map(s => s.id), ...(noneCount ? [null] : [])] : [];
   const curName = curSec === 'none' ? 'Chưa có hạng mục' : curSec ? L.value(curSec) : '';
@@ -202,6 +211,9 @@ export function Tasks() {
         {groups.length > 1 && (groups.every(g => closed.includes(gk(g)))
           ? <button className="btn" onClick={() => saveClosed([])}>▾ Mở tất cả khối</button>
           : <button className="btn" onClick={() => saveClosed(groups.map(gk))}>▸ Thu gọn tất cả khối</button>)}
+        {parents.length > 0 && (parents.every(id => tClosed.includes(id))
+          ? <button className="btn" onClick={() => saveT(tClosed.filter(id => !parents.includes(id)))}>▾ Mở tất cả việc con</button>
+          : <button className="btn" onClick={() => saveT([...new Set([...tClosed, ...parents])])}>▸ Thu gọn tất cả việc con</button>)}
         <input className="search" placeholder="Tìm công việc…" value={q} onChange={e => setQ(e.target.value)} />
         <select className="input" style={{ width: 'auto' }} value={who} onChange={e => setWho(e.target.value)}>
           <option value="all">Mọi người phụ trách</option>
@@ -221,8 +233,8 @@ export function Tasks() {
             const G = list.filter(t => P.secOf(t) === g);
             // Bộ lọc khác "Tất cả" thì ẩn khối không có việc khớp.
             if (!G.length && filter !== 'all') return null;
-            return <Fragment key={g ?? 0}><SecHead sid={g} cols={cols} closed={closed.includes(gk(g))} toggle={() => toggle(g)} />{!closed.includes(gk(g)) && G.map(t => <Row key={t.id} t={t} nested={nested} />)}</Fragment>;
-          }) : list.map(t => <Row key={t.id} t={t} nested={nested} />)}
+            return <Fragment key={g ?? 0}><SecHead sid={g} cols={cols} closed={closed.includes(gk(g))} toggle={() => toggle(g)} />{!closed.includes(gk(g)) && G.map(row)}</Fragment>;
+          }) : list.map(row)}
           {!list.length && <tr><td colSpan={cols} className="empty">Không có việc nào khớp bộ lọc.</td></tr>}
         </tbody></table>
       </div>
