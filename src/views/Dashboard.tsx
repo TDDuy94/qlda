@@ -1,6 +1,6 @@
 // Trang Tổng quan: bố cục dashboard (hàng KPI → lịch đến hạn + tiến độ → ưu tiên + việc gấp → nhân sự).
 // Biểu đồ vẽ bằng SVG thuần, không thêm thư viện. Bấm KPI hoặc dòng nhân sự để mở bảng Công việc đã lọc.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useP } from '../project';
 import { go } from '../App';
 import { Avatar, Prio, SecTag, secColor } from '../ui';
@@ -313,6 +313,13 @@ function Donut({ parts, total, pct }: { parts: { k: StateKey; n: number }[]; tot
 
 // Biểu đồ đường theo tuần đến hạn: "Đã qua hạn", 6 tuần từ tuần này, "Sau đó". Việc không có hạn ghi riêng.
 function DueChart({ R, state, monday, today }: { R: Task[]; state: (t: Task) => StateKey; monday: number; today: number }) {
+  // Khung rộng thì trải biểu đồ theo chiều ngang, giữ cỡ chữ và chiều cao thay vì phóng to cả hình.
+  const wrap = useRef<HTMLDivElement>(null);
+  const [CW, setCW] = useState(620);
+  useEffect(() => {
+    const ob = new ResizeObserver(([e]) => setCW(Math.max(620, Math.round(e.contentRect.width / 1.2))));
+    ob.observe(wrap.current!); return () => ob.disconnect();
+  }, []);
   const W = 6;
   const cols: { l: string; s: string; T: Task[]; past?: boolean }[] = [
     { l: 'Đã qua hạn', s: `trước ${dm(today)}`, T: [], past: true },
@@ -330,7 +337,7 @@ function DueChart({ R, state, monday, today }: { R: Task[]; state: (t: Task) => 
   const step = max <= 5 ? 1 : max <= 10 ? 2 : max <= 25 ? 5 : 10;
   const top = Math.ceil(max / step) * step;
   const ticks = Array.from({ length: top / step + 1 }, (_, i) => i * step);
-  const H = 236, PL = 28, PB = 38, CW = 620, bw = (CW - PL) / cols.length;
+  const H = 236, PL = 28, PB = 38, bw = (CW - PL) / cols.length;
   const y = (n: number) => H - PB - (n / top) * (H - PB - 22);
   const keys: StateKey[] = ['doing', 'rework', 'review', 'unknown', 'paused'];
   const labels: Record<string, string> = { doing: 'Đang thực hiện', rework: 'Cần cập nhật', review: 'Chờ duyệt', unknown: 'Chưa xác định', paused: 'Tạm dừng' };
@@ -342,7 +349,7 @@ function DueChart({ R, state, monday, today }: { R: Task[]; state: (t: Task) => 
 
   return (
     <>
-      <div className="due-wrap"><svg viewBox={`0 0 ${CW} ${H}`} className="due" role="img" aria-label="Số việc chưa xong theo tuần đến hạn">
+      <div className="due-wrap" ref={wrap}><svg viewBox={`0 0 ${CW} ${H}`} className="due" role="img" aria-label="Số việc chưa xong theo tuần đến hạn">
         {ticks.map(tk => <g key={tk}><line x1={PL} x2={CW} y1={y(tk)} y2={y(tk)} className={tk ? 'grid-l' : 'base-l'} /><text x={PL - 6} y={y(tk) + 3.5} textAnchor="end" className="ax">{tk}</text></g>)}
         {/* Vùng "Đã qua hạn" tách khỏi đường các tuần tới bằng nền đỏ nhạt và nét đứt */}
         <rect x={PL + 2} y={6} width={bw - 4} height={H - PB - 6} rx="6" fill="var(--late)" opacity=".06" />

@@ -118,7 +118,14 @@ function NoteCell({ t }: { t: Task }) {
   useEffect(() => setV(t.note), [t.note]);
   const ref = useRef<HTMLTextAreaElement>(null);
   // Ô tự cao theo nội dung để thấy hết các dòng.
-  useLayoutEffect(() => { const el = ref.current; if (el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; } }, [v]);
+  const fit = () => { const el = ref.current; if (el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; } };
+  useLayoutEffect(fit, [v]);
+  // Cột rộng theo màn hình: đổi độ rộng thì tính lại chiều cao.
+  useEffect(() => {
+    let w = 0;
+    const ob = new ResizeObserver(([e]) => { if (e.contentRect.width !== w) { w = e.contentRect.width; fit(); } });
+    ob.observe(ref.current!); return () => ob.disconnect();
+  }, []);
   const commit = () => { if (v !== t.note) P.saveTask(t, { note: v }, 'Đã lưu'); };
   // Enter xuống dòng; Ctrl+Enter hoặc bấm ra ngoài để lưu; Esc bỏ thay đổi.
   return <textarea ref={ref} className="cell note-cell" rows={1} value={v} placeholder="—" title="Enter để xuống dòng, Ctrl+Enter để lưu"

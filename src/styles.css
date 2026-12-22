@@ -19,7 +19,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 a{color:var(--accent)}
 header.top{position:sticky;top:0;z-index:20;background:var(--surface);border-bottom:1px solid var(--line)}
-.bar{max-width:1240px;margin:0 auto;padding:10px 20px;display:flex;align-items:center;gap:14px}
+.bar{padding:10px 20px;display:flex;align-items:center;gap:14px}
 .logo{font-weight:800;letter-spacing:.5px;background:var(--text);color:#fff;border-radius:8px;padding:4px 8px;font-size:13px}
 .proj{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:10px;padding:6px 10px;background:var(--surface);font-weight:600;max-width:320px}
 .proj select{border:0;background:none;font-weight:600;outline:none;max-width:260px}
@@ -27,12 +27,12 @@ header.top{position:sticky;top:0;z-index:20;background:var(--surface);border-bot
 .me{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:999px;padding:4px 10px 4px 4px;background:var(--surface)}
 .av{width:26px;height:26px;border-radius:50%;display:inline-grid;place-items:center;font-size:11px;font-weight:700;color:#fff;flex:none}
 .role{font-size:11px;color:var(--muted)}
-nav.tabs{max-width:1240px;margin:0 auto;padding:0 20px;display:flex;gap:2px;overflow-x:auto}
+nav.tabs{padding:0 20px;display:flex;gap:2px;overflow-x:auto}
 nav.tabs button{background:none;border:0;padding:10px 12px;color:var(--muted);font-weight:500;border-bottom:2px solid transparent;white-space:nowrap;display:flex;gap:6px;align-items:center}
 nav.tabs button.on{color:var(--text);border-bottom-color:var(--text)}
 .count{background:var(--surface-2);border-radius:999px;padding:0 7px;font-size:11px;color:var(--muted)}
 .count.hot{background:var(--late-soft);color:var(--late)}
-main{max-width:1240px;margin:0 auto;padding:20px}
+main{padding:20px}
 h1{font-size:20px;margin:0}
 h2{font-size:15px;margin:0 0 12px}
 .sub{color:var(--muted);font-size:13px}
@@ -354,3 +354,10 @@ textarea.cell.note-cell:focus{outline:none;border-color:var(--accent);background
 /* Dòng vừa được nhảy tới từ Việc của tôi: tô sáng rồi nhạt dần */
 .ttable tr.jump>td{animation:jump-row 4s ease-out}
 @keyframes jump-row{0%,60%{background-color:color-mix(in srgb,var(--accent) 26%,var(--surface))}}
+/* Màn hình rộng: bảng Công việc giãn hết khung, phần rộng thêm dành cho Tên công việc và Lưu ý, ô chọn không cắt chữ */
+@media (min-width:1500px){
+  .ttable .title-cell{width:26%}
+  .ttable th:nth-child(10){width:18%}
+  .ttable select.cell{max-width:170px}
+  textarea.cell.note-cell{width:100%}
+}
