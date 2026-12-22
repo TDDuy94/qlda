@@ -351,3 +351,6 @@ textarea.cell.note-cell:focus{outline:none;border-color:var(--accent);background
 .sec-head .chev{width:14px;color:var(--muted);font-size:13px}
 .kchev{border:0;background:none;padding:0 4px 0 0;margin:0;cursor:pointer;color:var(--muted);font-size:13px;line-height:1;width:16px;text-align:left}
 .kchev:hover{color:var(--accent)}
+/* Dòng vừa được nhảy tới từ Việc của tôi: tô sáng rồi nhạt dần */
+.ttable tr.jump>td{animation:jump-row 4s ease-out}
+@keyframes jump-row{0%,60%{background-color:color-mix(in srgb,var(--accent) 26%,var(--surface))}}

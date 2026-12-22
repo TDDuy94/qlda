@@ -36,7 +36,8 @@ const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
 const num = (v: string) => (v ? Number(v) : null);
 
 // Việc chính có việc con: mũi tên trước tên để thu gọn/mở việc con (kc: đang thu gọn).
-function Row({ t, sub, nested, kc, tg }: { t: Task; sub?: boolean; nested: boolean; kc?: boolean; tg?: () => void }) {
+// hot: mã việc đang được tô sáng (nhảy tới từ Việc của tôi).
+function Row({ t, sub, nested, kc, tg, hot }: { t: Task; sub?: boolean; nested: boolean; kc?: boolean; tg?: () => void; hot: number | null }) {
   const P = useP(); const ui = useUi(); const { L } = P;
   const cats = P.d.categories;
   const of = (k: Cat['kind']) => cats.filter(c => c.kind === k);
@@ -59,7 +60,7 @@ function Row({ t, sub, nested, kc, tg }: { t: Task; sub?: boolean; nested: boole
   };
   return (
     <>
-      <tr className={`row ${sub ? 'sub-row' : ''} ${rowTone ? 'w-' + rowTone : ''}`} onClick={() => P.openTask(t.id)}>
+      <tr data-task={t.id} className={`row ${sub ? 'sub-row' : ''} ${rowTone ? 'w-' + rowTone : ''} ${hot === t.id ? 'jump' : ''}`} onClick={() => P.openTask(t.id)}>
         <td className="title-cell">{K.length > 0 && tg && <button className="kchev" title={kc ? 'Mở việc con' : 'Thu gọn việc con'}
           onClick={e => { e.stopPropagation(); tg(); }}>{kc ? '▸' : '▾'}</button>}{t.title}{t.parent_id && !sub ? <small>việc con của: {P.tasks.find(x => x.id === t.parent_id)?.title}</small> : null}
           {K.length > 0 && <small>{dn}/{K.length} việc con xong</small>}
@@ -90,7 +91,7 @@ function Row({ t, sub, nested, kc, tg }: { t: Task; sub?: boolean; nested: boole
         {/* Cột Xóa: chỉ người quản lý thấy; nút chỉ có ở việc đã hoàn thành hoặc đã lưu trữ */}
         {P.isMgr && <td onClick={stop}>{(L.state(t) === 'done' || t.archived_at) && <button className="btn sm" style={{ color: 'var(--late)' }} title="Xóa việc đã hoàn thành (chỉ người quản lý)" onClick={() => P.deleteTask(t)}>Xóa</button>}</td>}
       </tr>
-      {!kc && K.map(k => <Row key={k.id} t={k} sub nested={nested} />)}
+      {!kc && K.map(k => <Row key={k.id} t={k} sub nested={nested} hot={hot} />)}
     </>
   );
 }
@@ -146,6 +147,9 @@ export function Tasks() {
   const params = new URLSearchParams(location.hash.split('?')[1] || '');
   const initial = params.get('loc') || 'all';
   const initialSec = params.get('hm') || 'all';
+  // Việc cần nhảy tới (?viec=mã). Chỉ đọc lúc mở trang.
+  const [jump] = useState(() => P.tasks.find(t => t.id === Number(params.get('viec'))) ?? null);
+  const [hot, setHot] = useState<number | null>(jump?.id ?? null);
   const [filter, setFilter] = useState(initial);
   const [sec, setSec] = useState(initialSec);
   const [who, setWho] = useState('all');
@@ -169,18 +173,35 @@ export function Tasks() {
   const nested = !flat(filter);
   const cols = P.isMgr ? 11 : 10;
   // Khối hạng mục đang thu gọn, nhớ theo dự án trên thiết bị này. Khóa: mã hạng mục, 'none' cho việc chưa có hạng mục.
-  const ckey = `qlda_sec_closed_${P.d.project.id}`;
-  const [closed, setClosed] = useState<string[]>(() => JSON.parse(localStorage.getItem(ckey) || '[]'));
-  const saveClosed = (v: string[]) => { setClosed(v); localStorage.setItem(ckey, JSON.stringify(v)); };
   const gk = (g: number | null) => (g === null ? 'none' : String(g));
+  const ckey = `qlda_sec_closed_${P.d.project.id}`;
+  const [closed, setClosed] = useState<string[]>(() => {
+    const v: string[] = JSON.parse(localStorage.getItem(ckey) || '[]');
+    return jump ? v.filter(x => x !== gk(P.secOf(jump))) : v;
+  });
+  const saveClosed = (v: string[]) => { setClosed(v); localStorage.setItem(ckey, JSON.stringify(v)); };
   const toggle = (g: number | null) => saveClosed(closed.includes(gk(g)) ? closed.filter(x => x !== gk(g)) : [...closed, gk(g)]);
   // Việc chính đang thu gọn việc con, nhớ theo dự án trên thiết bị này (mã việc).
   const tkey = `qlda_task_closed_${P.d.project.id}`;
-  const [tClosed, setTClosed] = useState<number[]>(() => JSON.parse(localStorage.getItem(tkey) || '[]'));
+  const [tClosed, setTClosed] = useState<number[]>(() => {
+    const v: number[] = JSON.parse(localStorage.getItem(tkey) || '[]');
+    return jump ? v.filter(x => x !== jump.parent_id) : v;
+  });
   const saveT = (v: number[]) => { setTClosed(v); localStorage.setItem(tkey, JSON.stringify(v)); };
   const toggleT = (id: number) => saveT(tClosed.includes(id) ? tClosed.filter(x => x !== id) : [...tClosed, id]);
+  // Nhảy tới việc: khối và việc cha đã được mở ở trên, nhớ lại trạng thái đó, cuộn tới dòng và tô sáng vài giây.
+  // Bỏ ?viec khỏi địa chỉ để tải lại trang không nhảy lần nữa. Dòng không có trong bảng (việc cha đã lưu trữ) thì mở chi tiết.
+  useEffect(() => {
+    if (!jump) return;
+    saveClosed(closed); saveT(tClosed);
+    history.replaceState(null, '', location.hash.split('?')[0]);
+    const el = document.querySelector(`tr[data-task="${jump.id}"]`);
+    if (el) el.scrollIntoView({ block: 'center', inline: 'nearest' }); else P.openTask(jump.id);
+    const timer = window.setTimeout(() => setHot(null), 4000);
+    return () => clearTimeout(timer);
+  }, []); // eslint-disable-line
   const parents = nested ? list.filter(t => P.kids(t).length > 0).map(t => t.id) : [];
-  const row = (t: Task) => <Row key={t.id} t={t} nested={nested} kc={tClosed.includes(t.id)} tg={() => toggleT(t.id)} />;
+  const row = (t: Task) => <Row key={t.id} t={t} nested={nested} kc={tClosed.includes(t.id)} tg={() => toggleT(t.id)} hot={hot} />;
   // Tab "Tất cả" của dự án có hạng mục: chia bảng thành khối theo hạng mục.
   const groups: (number | null)[] = hasSec && curSec === null ? [...P.sections.map(s => s.id), ...(noneCount ? [null] : [])] : [];
   const curName = curSec === 'none' ? 'Chưa có hạng mục' : curSec ? L.value(curSec) : '';

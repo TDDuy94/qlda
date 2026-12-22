@@ -1,4 +1,5 @@
 import { useP } from '../project';
+import { go } from '../App';
 import { Pill, Prio, SecTag } from '../ui';
 import { fmtDate } from '../logic';
 import type { Task } from '../types';
@@ -26,11 +27,14 @@ export function Mine() {
   if (!P.myId) return <div className="empty">Chọn tên để xem việc của bạn.</div>;
   const { newly, rework, urgent, doing, review, other, approve } = myGroups(P);
 
+  // Bấm việc: sang tab Công việc, tới đúng dòng của việc đó (Tasks đọc tham số `viec`). Bấm rồi thì tính là đã xem.
+  const goTask = (t: Task) => { if (t.assignee_id === P.myId) P.markSeen(t); go(`/p/${P.d.project.id}/cong-viec?viec=${t.id}`); };
+
   const Sec = ({ title, arr, hint }: { title: string; arr: Task[]; hint?: (t: Task) => React.ReactNode }) => (
     <>
       <div className="section-title"><span>{title}</span><span>{arr.length}</span></div>
       {arr.map(t => (
-        <div key={t.id} className="item" onClick={() => P.openTask(t.id)}>
+        <div key={t.id} className="item" title="Tới việc này ở tab Công việc" onClick={() => goTask(t)}>
           <div className="grow">
             <div className="t"><SecTag id={P.secOf(t)} sections={P.sections} />{t.title}{t.parent_id && <span className="tag" style={{ marginLeft: 6 }}>việc con</span>}</div>
             <div className="m"><Pill t={t} L={L} /> <Prio v={L.value(t.priority_id)} /> {t.due_date && <span>hạn {fmtDate(t.due_date)}</span>}{hint?.(t)}</div>
