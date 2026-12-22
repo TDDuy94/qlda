@@ -21,7 +21,6 @@ export function ProjectAdmin() {
   const [newName, setNewName] = useState('');
   const link = P.d.linkToken ? `${mainOrigin()}/p/${P.d.linkToken}` : '';
   const run = async (fn: () => Promise<unknown>, msg: string) => { try { await fn(); await P.reload(); ui.toast(msg); } catch (e) { ui.toast((e as Error).message); } };
-  const archived = P.d.tasks.filter(t => t.archived_at);
   // Việc gốc chưa có hạng mục (việc cũ, việc nhập từ Sheet) để gán hàng loạt.
   const unset = P.d.tasks.filter(t => !t.parent_id && !t.section_id).length;
   const [bulk, setBulk] = useState('');
@@ -89,15 +88,6 @@ export function ProjectAdmin() {
             <button className="btn primary" disabled={!newName.trim()}>Thêm</button>
           </form>
           <div className="sub" style={{ marginTop: 6, fontSize: 12 }}>Quyền người quản lý do chủ web cấp trong trang Quản trị.</div>
-
-          <h2 style={{ marginTop: 22 }}>Việc đã lưu trữ ({archived.length})</h2>
-          {archived.map(t => (
-            <div key={t.id} className="item" style={{ padding: '8px 0', cursor: 'default' }}>
-              <div className="grow">{t.title}</div>
-              <span className="row-actions"><button className="btn sm" onClick={() => P.saveTask(t, { archived: false }, 'Đã khôi phục')}>Khôi phục</button>
-                <button className="btn sm" onClick={() => P.deleteTask(t)}>Xóa</button></span>
-            </div>))}
-          {!archived.length && <div className="sub">Không có việc nào.</div>}
         </div>
       </div>
     </>

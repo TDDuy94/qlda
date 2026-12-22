@@ -49,7 +49,7 @@ project.get('/:pid/bootstrap', async c => {
     db.prepare('SELECT id, code, name, description, status FROM projects WHERE id = ?').bind(pid).first(),
     db.prepare(`SELECT p.id, p.name, m.role, m.active FROM project_members m JOIN people p ON p.id = m.person_id WHERE m.project_id = ? ORDER BY m.active DESC, p.name`).bind(pid).all(),
     categories(c, pid),
-    db.prepare(`${TASK_SELECT} WHERE t.project_id = ? AND t.deleted_at IS NULL ${mgr ? '' : 'AND t.archived_at IS NULL'} ORDER BY t.id`).bind(pid).all(),
+    db.prepare(`${TASK_SELECT} WHERE t.project_id = ? AND t.deleted_at IS NULL ORDER BY t.id`).bind(pid).all(),
     db.prepare('SELECT * FROM intakes WHERE project_id = ? AND deleted_at IS NULL ORDER BY coalesce(occurred_at, created_at) DESC').bind(pid).all(),
     db.prepare('SELECT * FROM project_docs WHERE project_id = ? ORDER BY kind, sort, id').bind(pid).all(),
     mgr ? db.prepare('SELECT token FROM access_links WHERE project_id = ? AND member_id IS NULL AND revoked_at IS NULL ORDER BY id DESC').bind(pid).first<{ token: string }>() : null,
@@ -97,6 +97,7 @@ project.post('/:pid/tasks', async c => {
   if (b.parent_id) {
     const p = await loadTask(c, pid, Number(b.parent_id));
     if (p.parent_id) fail(400, 'Bản đầu chỉ hỗ trợ việc con một cấp');
+    if (p.archived_at) fail(400, 'Việc cha đã lưu trữ, hãy khôi phục trước khi thêm việc con');
     parent = p.id;
     section = p.section_id ?? null;
   }
@@ -178,17 +179,17 @@ project.patch('/:pid/tasks/:tid', async c => {
   }
   if ('review_id' in b) next.review_id = checkCat(cats, b.review_id, 'review');
   if ('review_note' in b) next.review_note = str(b.review_note, 1000);
-  if ('archived' in b) {
-    if (b.archived) next.archived_at = t.archived_at ?? new Date().toISOString();
-    else { if (!mgr) fail(403, 'Chỉ người quản lý dự án được khôi phục việc đã lưu trữ'); next.archived_at = null; }
-  }
+  // Ai trong dự án cũng lưu trữ và khôi phục được. Khôi phục việc con mà việc cha còn lưu trữ thì khôi phục cả việc cha.
+  if ('archived' in b) next.archived_at = b.archived ? t.archived_at ?? new Date().toISOString() : null;
+  const restoreParent = 'archived' in b && !b.archived && t.parent_id
+    ? await c.env.DB.prepare('SELECT id FROM tasks WHERE id = ? AND archived_at IS NOT NULL AND deleted_at IS NULL').bind(t.parent_id).first<{ id: number }>() : null;
   // Báo hoàn thành (hoặc báo lại sau khi bị trả về) luôn đưa việc về trạng thái chờ duyệt.
   const doneId = cats.find(x => x.kind === 'status' && x.meaning === 'done')?.id;
   if (next.status_id === doneId && !('review_id' in b)) next.review_id = null;
   if ('status_id' in next && next.status_id !== doneId && !('review_id' in b)) next.review_id = null;
 
   const changed = Object.keys(next).filter(k => (k === 'archived_at' ? (t.archived_at ?? null) !== next.archived_at : (t[k] ?? null) !== next[k]));
-  if (!changed.length) return c.json(await loadTaskOut(c, pid, t.id));
+  if (!changed.length && !restoreParent) return c.json(await loadTaskOut(c, pid, t.id));
 
   const display = async (k: string, v: any) => {
     if (k === 'assignee_id' || k === 'reviewer_id') return personName(c, v);
@@ -197,10 +198,10 @@ project.patch('/:pid/tasks/:tid', async c => {
     if (k === 'links') return JSON.parse(v).join('\n');
     return v;
   };
-  const sets = changed.map(k => `${k} = ?`).join(', ');
+  const sets = changed.map(k => `${k} = ?, `).join('');
   const ts = new Date().toISOString();
   const stmts = [
-    c.env.DB.prepare(`UPDATE tasks SET ${sets}, version = version + 1, updated_at = ? WHERE id = ? AND version = ?`)
+    c.env.DB.prepare(`UPDATE tasks SET ${sets}version = version + 1, updated_at = ? WHERE id = ? AND version = ?`)
       .bind(...changed.map(k => next[k]), ts, t.id, t.version),
   ];
   // Chỉ ghi lịch sử nếu chính lệnh UPDATE ở trên thành công (chống ghi đè khi hai người sửa cùng lúc).
@@ -214,6 +215,20 @@ project.patch('/:pid/tasks/:tid', async c => {
     stmts.push(c.env.DB.prepare(`UPDATE tasks SET section_id = ? WHERE parent_id = ? AND EXISTS (SELECT 1 FROM tasks WHERE id = ? AND version = ? AND updated_at = ?)`)
       .bind(next.section_id, t.id, t.id, t.version + 1, ts));
   }
+  // Lưu trữ việc cha: việc con đang dùng đi theo, cùng mốc archived_at. Khôi phục việc cha: chỉ các việc con cùng mốc đó
+  // trở lại, việc con đã lưu trữ riêng từ trước thì giữ nguyên. Lịch sử ghi trước khi đổi vì điều kiện dựa vào mốc cũ.
+  const setArchived = (where: string, id: number, from: string | null, to: string | null) => {
+    const cond = `${where} = ?1 AND project_id = ?2 AND deleted_at IS NULL AND archived_at IS ?3
+      AND EXISTS (SELECT 1 FROM tasks s WHERE s.id = ?4 AND s.version = ?5 AND s.updated_at = ?6)`;
+    const args = [id, pid, from, t.id, t.version + 1, ts];
+    stmts.push(
+      c.env.DB.prepare(`INSERT INTO task_events (task_id, field, old_value, new_value, actor_name, actor_kind)
+        SELECT id, 'archived_at', ?7, ?8, ?9, ?10 FROM tasks WHERE ${cond}`)
+        .bind(...args, from ? 'Đã lưu trữ' : 'Đang dùng', to ? 'Đã lưu trữ' : 'Đang dùng', actor.name, actor.kind),
+      c.env.DB.prepare(`UPDATE tasks SET archived_at = ?7, version = version + 1, updated_at = ?6 WHERE ${cond}`).bind(...args, to));
+  };
+  if (changed.includes('archived_at') && !t.parent_id) setArchived('parent_id', t.id, t.archived_at ?? null, next.archived_at);
+  if (restoreParent) setArchived('id', restoreParent.id, (await loadTask(c, pid, restoreParent.id)).archived_at ?? null, null);
   const [upd] = await c.env.DB.batch(stmts);
   if (!upd.meta.changes) {
     fail(409, 'Công việc vừa được người khác cập nhật. Dữ liệu mới đã được tải lại, hãy kiểm tra rồi thao tác lại.', { task: await loadTaskOut(c, pid, t.id) });

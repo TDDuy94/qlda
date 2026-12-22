@@ -40,7 +40,7 @@ export function TaskDrawer() {
   const intake = P.d.intakes.find(i => i.id === t.intake_id);
   const statusDone = L.catOf('status', 'done'), statusDoing = L.catOf('status', 'doing'), statusPaused = L.catOf('status', 'paused');
   const rvDone = L.catOf('review', 'done'), rvRework = L.catOf('review', 'rework');
-  const save = (c: Partial<Task> & { archived?: boolean }, msg?: string) => P.saveTask(t, c, msg);
+  const save = (c: Partial<Task>, msg?: string) => P.saveTask(t, c, msg);
 
   const transfer = () => ui.modal(closeM => (
     <>
@@ -70,9 +70,9 @@ export function TaskDrawer() {
   if (t.assignee_id) actions.push(<button key="tr" className="btn" onClick={transfer}>⇄ Chuyển việc</button>);
   if (['doing', 'unknown', 'rework'].includes(s) && statusPaused) actions.push(<button key="pa" className="btn" onClick={() => save({ status_id: statusPaused.id })}>Tạm dừng</button>);
   if (s === 'paused' && statusDoing) actions.push(<button key="re" className="btn" onClick={() => save({ status_id: statusDoing.id })}>Tiếp tục</button>);
-  if (P.isMgr && (s === 'done' || t.archived_at)) actions.push(<button key="del" className="btn" style={{ color: 'var(--late)' }} onClick={() => P.deleteTask(t)}>Xóa</button>);
-  if (t.archived_at) { if (P.isMgr) actions.push(<button key="rs" className="btn" style={{ marginLeft: 'auto' }} onClick={() => save({ archived: false }, 'Đã khôi phục')}>Khôi phục</button>); }
-  else actions.push(<button key="ar" className="btn" style={{ marginLeft: 'auto' }} onClick={async () => { if (await save({ archived: true }, 'Đã lưu trữ. Người quản lý khôi phục được.')) close(); }}>Lưu trữ</button>);
+  if (P.isMgr && (s === 'done' || P.isArchived(t))) actions.push(<button key="del" className="btn" style={{ color: 'var(--late)' }} onClick={() => P.deleteTask(t)}>Xóa</button>);
+  if (P.isArchived(t)) actions.push(<button key="rs" className="btn" style={{ marginLeft: 'auto' }} onClick={() => P.restoreTask(t)}>Khôi phục</button>);
+  else actions.push(<button key="ar" className="btn" style={{ marginLeft: 'auto' }} onClick={async () => { if (await P.archiveTask(t)) close(); }}>Lưu trữ</button>);
 
   return (
     <>
@@ -83,7 +83,7 @@ export function TaskDrawer() {
             {parent && <div className="sub"><button className="linkbtn" onClick={() => P.openTask(parent.id)}>{parent.title}</button> ›</div>}
             <div style={{ fontSize: 17, fontWeight: 700, margin: '2px 0 6px' }}><SecTag id={P.secOf(t)} sections={P.sections} />{P.secOf(t) ? ' ' : ''}{t.title}</div>
             <Pill t={t} L={L} /> <span style={{ marginLeft: 6 }}><Warn t={t} L={L} /></span>
-            {t.archived_at && <span className="tag" style={{ marginLeft: 6 }}>Đã lưu trữ</span>}
+            {P.isArchived(t) && <span className="tag" style={{ marginLeft: 6 }}>Đã lưu trữ</span>}
           </div>
           <button className="btn sm" onClick={() => setEdit(!edit)}>{edit ? 'Xong' : 'Sửa'}</button>
           <button className="x" onClick={close}>✕</button>
@@ -107,7 +107,7 @@ export function TaskDrawer() {
           {!t.parent_id && (
             <div className="block">
               <h3><span>Việc con {K.length > 0 && `(${K.filter(x => L.state(x) === 'done').length}/${K.length} xong)`}</span>
-                <button className="btn sm" onClick={() => ui.modal(c => <TaskForm close={c} parentId={t.id} />)}>＋ Thêm việc con</button></h3>
+                {!t.archived_at && <button className="btn sm" onClick={() => ui.modal(c => <TaskForm close={c} parentId={t.id} />)}>＋ Thêm việc con</button>}</h3>
               {K.length > 0 && <div className="progress" style={{ marginBottom: 8 }}><i style={{ width: `${(K.filter(x => L.state(x) === 'done').length / K.length) * 100}%` }} /></div>}
               {K.map(k => <div key={k.id} className="item" style={{ padding: '8px 0' }} onClick={() => P.openTask(k.id)}><div className="grow"><div className="t">{k.title}</div><div className="m">{P.name(k.assignee_id) || 'Chưa có người nhận'} · hạn {fmtDate(k.due_date)}</div></div><Pill t={k} L={L} /></div>)}
               {!K.length && <div className="sub">Chưa có việc con.</div>}

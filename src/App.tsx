@@ -7,6 +7,7 @@ import { ProjectProvider, useP } from './project';
 import { Dashboard } from './views/Dashboard';
 import { Tasks } from './views/Tasks';
 import { Mine, myGroups } from './views/Mine';
+import { Archive } from './views/Archive';
 import { IntakeView } from './views/Intake';
 import { Docs } from './views/Docs';
 import { FeedbackView } from './views/Feedback';
@@ -114,6 +115,7 @@ const VIEWS = [
   { k: 'tong-quan', l: 'Tổng quan', ic: '▦' },
   { k: 'cong-viec', l: 'Công việc', ic: '☰' },
   { k: 'viec-cua-toi', l: 'Việc của tôi', ic: '◎' },
+  { k: 'luu-tru', l: 'Lưu trữ', ic: '▤' },
   { k: 'tiep-nhan', l: 'Tiếp nhận', ic: '⇣' },
   { k: 'quy-uoc', l: 'Thông tin & Quy ước', ic: 'ⓘ' },
   { k: 'gop-y', l: 'Góp ý cho web', ic: '✎' },
@@ -172,7 +174,7 @@ function ProjectLayout({ me, view, onLogout }: { me: MeInfo; view: string; onLog
     </>
   );
   const V: Record<string, React.ReactNode> = {
-    'tong-quan': <Dashboard />, 'cong-viec': <Tasks />, 'viec-cua-toi': <Mine />, 'tiep-nhan': <IntakeView />, 'quy-uoc': <Docs />,
+    'tong-quan': <Dashboard />, 'cong-viec': <Tasks />, 'viec-cua-toi': <Mine />, 'luu-tru': <Archive />, 'tiep-nhan': <IntakeView />, 'quy-uoc': <Docs />,
     'gop-y': <FeedbackView isOwner={P.d.level === 'owner'} projectId={P.d.project.id} author={P.myName} />,
     'quan-ly': P.isMgr ? <ProjectAdmin /> : null,
   };

@@ -14,8 +14,8 @@ Tài liệu cho người tiếp quản mã nguồn. Bản gốc của phương �
 
 Hàm `levelFor` trong `server/context.ts` trả về `owner`, `manager`, `member` hoặc không có quyền. Các quy tắc chính (đã có bài kiểm tra trong `scripts/smoke-test.mjs`):
 
-- Thành viên: xem dự án, thêm việc và việc con (một cấp), nhận việc, chuyển việc cho thành viên cùng dự án, đổi trạng thái, báo hoàn thành, lưu trữ việc, thêm mục tiếp nhận, thêm Thông tin và Quy ước dự án (ghi tên người thêm), gửi góp ý.
-- Chỉ người quản lý dự án (hoặc chủ web): duyệt và trả lại việc, khôi phục việc lưu trữ, sửa Danh mục, thành viên, xem và đổi link.
+- Thành viên: xem dự án, thêm việc và việc con (một cấp), nhận việc, chuyển việc cho thành viên cùng dự án, đổi trạng thái, báo hoàn thành, lưu trữ và khôi phục việc (tab Lưu trữ), thêm mục tiếp nhận, thêm Thông tin và Quy ước dự án (ghi tên người thêm), gửi góp ý.
+- Chỉ người quản lý dự án (hoặc chủ web): duyệt và trả lại việc, xóa việc, sửa Danh mục, thành viên, xem và đổi link.
 - Chỉ chủ web: sửa và xóa Thông tin, Quy ước dự án, tạo dự án, cấp quyền người quản lý, tạo tài khoản, đổi trạng thái góp ý, xuất dữ liệu, nhập CSV.
 
 ## Chống ghi đè
@@ -36,6 +36,10 @@ Tính ở giao diện trong `src/logic.ts`, dựa trên trường `meaning` củ
 | trống | | Chưa xác định |
 
 Tiến độ dự án = việc gốc Hoàn thành / tổng việc gốc chưa lưu trữ.
+
+## Lưu trữ
+
+Lưu trữ việc cha thì các việc con đang dùng đi theo, cùng giá trị `archived_at`. Khôi phục việc cha chỉ đưa về các việc con cùng mốc đó; việc con đã lưu trữ riêng từ trước vẫn ở tab Lưu trữ. Khôi phục một việc con khi việc cha còn lưu trữ thì việc cha được khôi phục theo. Việc con chưa có `archived_at` nhưng việc cha đã lưu trữ (dữ liệu cũ) được giao diện coi là đã lưu trữ.
 
 ## Hạng mục
 

@@ -69,7 +69,7 @@ Triển khai theo các giai đoạn ở mục **Lộ trình**. Mỗi giai đoạ
 - Người quản lý tạo và cập nhật danh sách thành viên tham gia từng dự án, dùng đúng tên của họ.
 - Người quản lý đăng nhập riêng để sửa **Danh mục**, **Quy ước** và quản lý danh sách thành viên. Máy chủ phải kiểm tra quyền đối với các thao tác quản lý. Đánh giá việc dùng Cloudflare Access cho đăng nhập quản lý thay vì tự viết hệ thống đăng nhập.
 - Thành viên có thể tự thêm công việc, tự nhận việc và chuyển việc giữa các thành viên trong cùng dự án. Máy chủ kiểm tra người nhận có thuộc dự án và ghi lịch sử chuyển việc.
-- Người truy cập bằng link không được xóa cứng dữ liệu. Xóa chỉ là chuyển vào lưu trữ; người quản lý khôi phục được.
+- Người truy cập bằng link không được xóa cứng dữ liệu. Xóa chỉ là chuyển vào lưu trữ; ai trong dự án cũng khôi phục được.
 - Hiển thị rõ phạm vi truy cập bằng link trước khi mở cho nhóm. Người được chuyển tiếp link cũng thao tác được theo quyền của link, và xem được nội dung tiếp nhận từ Zalo (có thể chứa thông tin khách hàng). Có nút đổi hoặc thu hồi link trong màn hình quản lý.
 
 ## 3. Quản lý công việc và tiến độ

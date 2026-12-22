@@ -13,9 +13,11 @@ type Ctx = {
   roots: Task[]; tasks: Task[]; kids: (t: Task) => Task[];
   // Hạng mục của dự án (danh mục kind = 'section'); secOf trả hạng mục của việc, việc con theo việc cha.
   sections: Cat[]; secOf: (t: Task) => number | null;
-  saveTask: (t: Task, changes: Partial<Task> & { archived?: boolean }, okMsg?: string) => Promise<Task | null>;
+  saveTask: (t: Task, changes: Partial<Task>, okMsg?: string) => Promise<Task | null>;
   createTask: (body: Record<string, unknown>) => Promise<Task | null>;
   deleteTask: (t: Task) => Promise<boolean>;
+  // Lưu trữ / khôi phục (ai cũng làm được). Việc con đi cùng việc cha nên xong thì tải lại cả dự án.
+  archiveTask: (t: Task) => Promise<boolean>; restoreTask: (t: Task) => Promise<boolean>; isArchived: (t: Task) => boolean;
   setIntake: (it: Intake) => void;
   openTask: (id: number | null) => void; openId: number | null;
   seen: (t: Task) => boolean; markSeen: (t: Task) => void;
@@ -75,10 +77,12 @@ export function ProjectProvider({ pid, children, fallback }: { pid: number; chil
     if (!d) return null;
     const L = makeLogic(d.categories);
     const names = new Map(d.members.map(m => [m.id, m.name]));
-    const tasks = d.tasks.filter(t => !t.archived_at);
+    const byId = new Map(d.tasks.map(t => [t.id, t]));
+    // Việc con của việc cha đã lưu trữ cũng tính là đã lưu trữ (việc cha lưu trữ từ trước khi có quy tắc đi cùng).
+    const isArchived = (t: Task) => !!t.archived_at || !!(t.parent_id && byId.get(t.parent_id)?.archived_at);
+    const tasks = d.tasks.filter(t => !isArchived(t));
     const roots = tasks.filter(t => !t.parent_id);
     const sections = d.categories.filter(c => c.kind === 'section');
-    const byId = new Map(d.tasks.map(t => [t.id, t]));
     const secOf = (t: Task) => (t.parent_id ? byId.get(t.parent_id)?.section_id ?? t.section_id : t.section_id) ?? null;
     const replaceTask = (t: Task) => setD(old => old && ({ ...old, tasks: old.tasks.some(x => x.id === t.id) ? old.tasks.map(x => (x.id === t.id ? t : x)) : [...old.tasks, t] }));
     const handle = async <T,>(fn: () => Promise<T>, okMsg?: string): Promise<T | null> => {
@@ -88,14 +92,22 @@ export function ProjectProvider({ pid, children, fallback }: { pid: number; chil
         ui.toast((e as Error).message); return null;
       }
     };
+    const setArchived = async (t: Task, archived: boolean, msg: string) => {
+      const r = await handle(() => api<Task>('PATCH', `/p/${pid}/tasks/${t.id}`, { archived, version: t.version }), msg);
+      if (r) await reload();
+      return !!r;
+    };
     const first = localStorage.getItem(`qlda_first_${pid}_${myId}`) || '';
     return {
       d, L, reload, myId, myName: d.me?.name ?? ((myId && names.get(myId)) || ''), isMgr: d.level === 'owner' || d.level === 'manager',
-      setActorId, name: id => (id ? names.get(id) ?? '' : ''), roots, tasks, kids: t => tasks.filter(x => x.parent_id === t.id), sections, secOf,
+      setActorId, name: id => (id ? names.get(id) ?? '' : ''), roots, tasks, kids: t => (t.archived_at ? d.tasks : tasks).filter(x => x.parent_id === t.id), sections, secOf,
       saveTask: (t, changes, okMsg) => handle(async () => {
         const r = await api<Task>('PATCH', `/p/${pid}/tasks/${t.id}`, { ...changes, version: t.version });
         replaceTask(r); return r;
       }, okMsg),
+      isArchived,
+      archiveTask: t => setArchived(t, true, 'Đã lưu trữ. Khôi phục ở tab Lưu trữ.'),
+      restoreTask: t => setArchived(t, false, t.parent_id && byId.get(t.parent_id)?.archived_at ? 'Đã khôi phục cùng việc cha' : 'Đã khôi phục'),
       // Người quản lý xóa việc đã lưu trữ hoặc đã hoàn thành (kèm việc con). Máy chủ kiểm tra lại điều kiện.
       deleteTask: async t => {
         const kids = d.tasks.filter(x => x.parent_id === t.id).length;

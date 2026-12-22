@@ -88,8 +88,9 @@ function Row({ t, sub, nested, kc, tg, hot }: { t: Task; sub?: boolean; nested: 
           {kSoon > 0 && <span className="warn soon kid">{kSoon} việc con sắp đến hạn</span>}</td>
         <td onClick={stop}><input className="cell" type="date" title="Ngày nộp hồ sơ" value={t.submit_date ?? ''} onChange={e => save({ submit_date: e.target.value || null })} /></td>
         <td onClick={stop}><NoteCell t={t} /></td>
-        {/* Cột Xóa: chỉ người quản lý thấy; nút chỉ có ở việc đã hoàn thành hoặc đã lưu trữ */}
-        {P.isMgr && <td onClick={stop}>{(L.state(t) === 'done' || t.archived_at) && <button className="btn sm" style={{ color: 'var(--late)' }} title="Xóa việc đã hoàn thành (chỉ người quản lý)" onClick={() => P.deleteTask(t)}>Xóa</button>}</td>}
+        {/* Lưu trữ: ai cũng làm được, việc con đi cùng. Xóa: chỉ người quản lý, chỉ ở việc đã hoàn thành. */}
+        <td onClick={stop}><button className="btn sm" title="Chuyển vào tab Lưu trữ, khôi phục lại được" onClick={() => P.archiveTask(t)}>Lưu trữ</button>
+          {P.isMgr && L.state(t) === 'done' && <button className="btn sm" style={{ color: 'var(--late)', marginTop: 3 }} title="Xóa việc đã hoàn thành (chỉ người quản lý)" onClick={() => P.deleteTask(t)}>Xóa</button>}</td>
       </tr>
       {!kc && K.map(k => <Row key={k.id} t={k} sub nested={nested} hot={hot} />)}
     </>
@@ -171,7 +172,7 @@ export function Tasks() {
   const list = base.filter(t => fn(t, L) && (who === 'all' || t.assignee_id === Number(who)) && (!q || t.title.toLowerCase().includes(q.toLowerCase())))
     .sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
   const nested = !flat(filter);
-  const cols = P.isMgr ? 11 : 10;
+  const cols = 11;
   // Khối hạng mục đang thu gọn, nhớ theo dự án trên thiết bị này. Khóa: mã hạng mục, 'none' cho việc chưa có hạng mục.
   const gk = (g: number | null) => (g === null ? 'none' : String(g));
   const ckey = `qlda_sec_closed_${P.d.project.id}`;
@@ -190,7 +191,7 @@ export function Tasks() {
   const saveT = (v: number[]) => { setTClosed(v); localStorage.setItem(tkey, JSON.stringify(v)); };
   const toggleT = (id: number) => saveT(tClosed.includes(id) ? tClosed.filter(x => x !== id) : [...tClosed, id]);
   // Nhảy tới việc: khối và việc cha đã được mở ở trên, nhớ lại trạng thái đó, cuộn tới dòng và tô sáng vài giây.
-  // Bỏ ?viec khỏi địa chỉ để tải lại trang không nhảy lần nữa. Dòng không có trong bảng (việc cha đã lưu trữ) thì mở chi tiết.
+  // Bỏ ?viec khỏi địa chỉ để tải lại trang không nhảy lần nữa. Dòng không có trong bảng thì mở chi tiết.
   useEffect(() => {
     if (!jump) return;
     saveClosed(closed); saveT(tClosed);
@@ -249,7 +250,7 @@ export function Tasks() {
       </div>
       <div className="card" style={{ overflow: 'auto' }}>
         <table className="ttable"><tbody>
-          <tr><th>Tên công việc</th><th>Người phụ trách</th><th>Mức ưu tiên</th><th>Trạng thái</th><th>Người kiểm</th><th>Trạng thái người kiểm</th><th>Bắt đầu<br />Hạn hoàn thành</th><th>Cảnh báo</th><th>Nộp hồ sơ</th><th>Lưu ý</th>{P.isMgr && <th>Xóa</th>}</tr>
+          <tr><th>Tên công việc</th><th>Người phụ trách</th><th>Mức ưu tiên</th><th>Trạng thái</th><th>Người kiểm</th><th>Trạng thái người kiểm</th><th>Bắt đầu<br />Hạn hoàn thành</th><th>Cảnh báo</th><th>Nộp hồ sơ</th><th>Lưu ý</th><th>Thao tác</th></tr>
           {groups.length ? groups.map(g => {
             const G = list.filter(t => P.secOf(t) === g);
             // Bộ lọc khác "Tất cả" thì ẩn khối không có việc khớp.
